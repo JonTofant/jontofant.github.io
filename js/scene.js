@@ -1,0 +1,504 @@
+/* ============================================================
+   The 3D scene behind the opening and the closing of the page.
+
+   Everything is generated here: the robot (proportions taken from the
+   CAD render), the wet asphalt, the hills, the sky. Motion comes from
+   window.robot (js/pendulum.js). The camera is driven by scroll: each
+   element with data-shot is one framing in SHOTS, and the camera
+   interpolates between the two nearest ones.
+   ============================================================ */
+import * as THREE from "./vendor/three.module.min.js";
+
+const stage = document.getElementById("stage");
+const shots = [...document.querySelectorAll("[data-shot]")];
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* az: degrees from side-on, el: elevation, d: distance, y: height looked at,
+   sx/sy: where the robot sits, as a fraction of the screen from centre.
+   m: overrides for tall, narrow screens. */
+const SHOTS = {
+  open:   { az: 33,  el: 3.0, d: 4.3, y: 0.46, fov: 30, sx: 0.20, sy: -0.14, night: 0, m: { d: 5.6, sx: 0.02, sy: -0.20 } },
+  legs:   { az: 58,  el: 2.0, d: 2.25, y: 0.42, fov: 32, sx: -0.22, sy: -0.02, night: 0, m: { d: 3.6, sx: 0, sy: 0.22 } },
+  wheels: { az: 20,  el: 4.0, d: 1.55, y: 0.20, fov: 32, sx: 0.24, sy: -0.06, night: 0, m: { d: 2.6, sx: 0, sy: 0.24 } },
+  brain:  { az: 38,  el: 34,  d: 2.3, y: 0.55, fov: 32, sx: -0.22, sy: 0.02, night: 0, m: { d: 3.6, sx: 0, sy: 0.22 } },
+  lab:    { az: 9,   el: 5.0, d: 6.2, y: 0.50, fov: 30, sx: 0.14, sy: 0.15, night: 0, m: { d: 9, sx: 0, sy: 0.27 } },
+  end:    { az: -32, el: 2.6, d: 4.4, y: 0.46, fov: 30, sx: 0.22, sy: -0.12, night: 1, m: { d: 5.8, sx: 0, sy: -0.20 } }
+};
+
+const DAWN = {
+  top: "#4f7f97", mid: "#b9cdc9", low: "#fbdcae", glow: "#fff0cf",
+  near: "#1c3532", far: "#a3b8b1", mist: "#ecd9ba",
+  sun: "#ffd9a0", sunI: 5.2, fill: "#a9c6d6", fillI: 0.75, env: 0.85, stars: 0, at: [-0.44, 0.185, -0.9]
+};
+const NIGHT = {
+  top: "#050c14", mid: "#10283a", low: "#4f3f4c", glow: "#b9603c",
+  near: "#040b0c", far: "#1d3441", mist: "#2c3c49",
+  sun: "#ff9560", sunI: 3.2, fill: "#a4b6c6", fillI: 0.8, env: 0.9, stars: 1, at: [0.62, 0.115, -0.8]
+};
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+} catch (e) {
+  document.documentElement.classList.add("no-webgl");   // the still image stays
+}
+if (renderer) start();
+
+function start() {
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 900);
+  const SUN = new THREE.Vector3();
+
+  /* deterministic noise, so the poster image matches the live scene */
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const NOISE = `
+    float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+      return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+    float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++){ s += a*vn(p); p = p*2.03 + 17.1; a *= .5; } return s; }`;
+
+  /* ---------------- sky ---------------- */
+  const col = () => ({ value: new THREE.Color() });
+  const U = { top: col(), mid: col(), low: col(), glow: col(), near: col(), far: col(), mist: col(),
+              stars: { value: 0 }, time: { value: 0 }, sun: { value: SUN } };
+
+  const world = new THREE.Group();          // follows the robot; hills never arrive
+  scene.add(world);
+
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(700, 48, 32),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, uniforms: U,
+      vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+      fragmentShader: `varying vec3 d; uniform vec3 top, mid, low, glow, sun; uniform float stars, time; ${NOISE}
+        void main(){
+          vec3 n = normalize(d); float y = max(n.y, 0.);
+          vec3 c = mix(low, mid, smoothstep(.0, .17, y));
+          c = mix(c, top, smoothstep(.10, .62, y));
+          float s = max(dot(n, sun), 0.);
+          c = mix(c, glow, .85*pow(s, 26.) );
+          c += glow * (.10*pow(s, 9.) + 1.6*smoothstep(.99968, .99984, s));
+          /* long thin cloud bands, lit from below */
+          vec2 p = vec2(atan(n.x, -n.z)*2.2, 1.) * vec2(1., 0.) + vec2(time*.0015, pow(y, .7)*13.);
+          float cl = smoothstep(.50, .82, fbm(p*vec2(1.1, 1.) + fbm(p)*.8)) * smoothstep(.05, .13, y) * smoothstep(.62, .2, y);
+          c = mix(c, mix(low, glow, .5), cl*(.30 + .35*pow(s, 2.)));
+          vec2 g = vec2(atan(n.x, -n.z), asin(n.y))*90.; float r = h21(floor(g));
+          c += stars * step(.985, r) * smoothstep(.22, .02, length(fract(g)-.5)) * smoothstep(.12, .4, y) * (r-.98)*48.;
+          gl_FragColor = vec4(c, 1.);
+          #include <colorspace_fragment>
+        }`
+    }));
+  sky.renderOrder = -10;
+  world.add(sky);
+
+  /* ---------------- hills: strips, nearest darkest ---------------- */
+  const wave = (x, a) => a.reduce((s, [f, h, p]) => s + Math.sin(x * f + p) * h, 0);
+  const HILLS = [
+    { r: 420, h: 62, w: [[2.1, 14, 1.0], [5.3, 8, 2.2], [11, 3, 0.4]], k: 1.00, tree: 0.5 },
+    { r: 330, h: 40, w: [[3.0, 11, 4.1], [7.7, 5, 0.3], [17, 1.8, 2]], k: 0.78, tree: 0.7 },
+    { r: 240, h: 22, w: [[3.7, 8, 2.4], [9.1, 3.4, 1.2], [23, 1.0, 0]], k: 0.54, tree: 1.0 },
+    { r: 150, h: 9.5, w: [[4.9, 4, 5.4], [13, 1.4, 2.0]], k: 0.36, tree: 1.5 },
+    { r: 80, h: 2.3, w: [[7, 0.9, 0.6], [21, 0.35, 1.4]], k: 0.16, tree: 0.9 }
+  ];
+  HILLS.forEach((L, i) => {
+    const n = 5400, pos = new Float32Array((n + 1) * 6), uv = new Float32Array((n + 1) * 4), idx = [];
+    let tree = 0, cover = 0;
+    for (let j = 0; j <= n; j++) {
+      const a = (j / n - 0.5) * Math.PI * 1.5;
+      /* conifers: spiky, clustered in woods, gone on the meadows */
+      if (j % 90 === 0) cover = rnd();
+      if (j % 6 === 0) tree = (0.25 + rnd() * rnd() * 0.75) * (cover > 0.4 ? 1 : 0.06);
+      const spike = tree * [0.35, 0.5, 0.78, 1, 0.74, 0.48][j % 6] * L.tree * (1.2 + L.r / 200);
+      const y = Math.max(0.5, L.h + wave(a, L.w)) + spike;
+      const X = Math.sin(a) * L.r, Z = -Math.cos(a) * L.r;
+      pos.set([X, -3, Z, X, y, Z], j * 6);
+      uv.set([a * L.r / 60, 0, a * L.r / 60, y / L.h], j * 4);
+      if (j < n) { const b = j * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: { ...U, k: { value: L.k } },
+      vertexShader: `varying vec2 t; varying vec3 d; void main(){ t = uv; d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+      fragmentShader: `varying vec2 t; varying vec3 d; uniform vec3 near, far, mist, low, glow, sun; uniform float k, time; ${NOISE}
+        void main(){
+          float s = pow(max(dot(normalize(d), sun), 0.), 10.);
+          vec3 c = mix(near, far, k);
+          c *= .86 + .28*fbm(t*vec2(7., 9.));
+          c = mix(c, mix(low, glow, .3), s*(.18 + .42*k));
+          float roll = fbm(vec2(t.x*1.3 + time*.006, t.y*1.5));
+          float m = smoothstep(.95, .0, t.y + (roll-.5)*.7);
+          c = mix(c, mix(mist, glow, s*.6), m*(.35 + .6*k));
+          gl_FragColor = vec4(c, 1.);
+          #include <colorspace_fragment>
+        }`
+    }));
+    m.renderOrder = -9 + i;
+    world.add(m);
+  });
+
+  /* ---------------- ground: damp asphalt ---------------- */
+  const tex = (size, paint, srgb) => {
+    const c = document.createElement("canvas"); c.width = c.height = size;
+    paint(c.getContext("2d"), size);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const grit = tex(1024, (c, n) => {
+    c.fillStyle = "#777"; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 52000; i++) {
+      const v = 60 + rnd() * 150 | 0, r = 0.6 + rnd() * 1.9;
+      c.fillStyle = `rgb(${v},${v},${v})`;
+      c.beginPath(); c.arc(rnd() * n, rnd() * n, r, 0, 7); c.fill();
+    }
+  });
+  const SIZE = 400, TILE = 1.6;
+  grit.repeat.set(SIZE / TILE, SIZE / TILE);
+  /* the puddles are real mirrors: the scene is drawn once more from below */
+  const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
+  const mirrorCam = new THREE.PerspectiveCamera(), mirrorVP = new THREE.Matrix4();
+  const groundMat = new THREE.MeshStandardMaterial({ color: "#59605f", map: grit, bumpMap: grit, bumpScale: 0.7, roughness: 1 });
+  groundMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uMist: U.mist, uLow: U.low, uGlow: U.glow, uSun: U.sun, uMirror: { value: mirror.texture }, uMVP: { value: mirrorVP } });
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 wp;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nwp = (modelMatrix * vec4(position, 1.)).xyz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 wp; uniform vec3 uMist, uLow, uGlow, uSun; uniform sampler2D uMirror; uniform mat4 uMVP; ${NOISE}
+        float wet(){ return smoothstep(.47, .60, fbm(wp.xz*vec2(.42, .75) + 3.7)); }`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        float w = wet(); diffuseColor.rgb *= mix(1., .42, w) * (.8 + .4*fbm(wp.xz*.9));
+        /* the seam between two pours, like the yard it was filmed in */
+        float seam = abs(wp.z + 1.9 + wp.x*.22 + .05*vn(wp.xz*4.));
+        diffuseColor.rgb *= mix(.35, 1., smoothstep(.02, .06, seam));`)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(.86, .13, w);")
+      .replace("#include <normal_fragment_maps>", "vec3 flatN = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, flatN, w*.93));")
+      .replace("#include <tonemapping_fragment>", `#include <tonemapping_fragment>
+        vec3 dir = wp - cameraPosition; float dist = length(dir);
+        float s = pow(max(dot(normalize(dir), uSun), 0.), 10.);
+        vec4 mp = uMVP * vec4(wp, 1.);
+        vec2 ripple = (vec2(vn(wp.xz*vec2(7., 22.)), vn(wp.zx*vec2(22., 7.) + 9.)) - .5) * .007;
+        vec3 seen = texture2D(uMirror, mp.xy/mp.w*.5 + .5 + ripple).rgb;
+        float graze = pow(1. - clamp(-dir.y/dist, 0., 1.), 3.);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, seen, w*mix(.12, .86, graze));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uMist, uGlow, s*.6), smoothstep(7., 75., dist)*.97);`);
+  };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  /* painted ticks: every half metre, long at whole metres, cross at home */
+  const paint = new THREE.MeshStandardMaterial({ color: "#d9dcd2", roughness: 0.8, transparent: true, opacity: 0.62, polygonOffset: true, polygonOffsetFactor: -2 });
+  const flat = (w, h) => new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2);
+  const TICKS = 81, ticks = new THREE.InstancedMesh(flat(0.022, 1), paint, TICKS);
+  ticks.receiveShadow = true; ticks.frustumCulled = false; scene.add(ticks);
+  const homeMark = new THREE.Group();
+  [[0.5, 0.045, 0], [0.045, 0.5, 0]].forEach(([w, h]) => {
+    const m = new THREE.Mesh(flat(w, h), new THREE.MeshStandardMaterial({ color: "#dfe14a", roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3 }));
+    m.receiveShadow = true; homeMark.add(m);
+  });
+  homeMark.position.y = 0.002; scene.add(homeMark);
+
+  /* ---------------- robot ---------------- */
+  const std = (color, roughness, metalness = 0, extra) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+  const M = {
+    plate: std("#1b1f21", 0.38, 0.3), link: std("#23282a", 0.34, 0.4), motor: std("#262b2d", 0.5, 0.3),
+    rubber: std("#161818", 0.8), steel: std("#aeb4b5", 0.28, 0.95), yellow: std("#c9cc22", 0.42, 0.15),
+    pcb: std("#1d6b45", 0.5), white: std("#dfe3e2", 0.5), red: std("#c22a1c", 0.4), gold: std("#d9a92c", 0.35, 0.7),
+    led: new THREE.MeshBasicMaterial({ color: "#9dffb8" })
+  };
+  const mesh = (g, m, x = 0, y = 0, z = 0, parent) => {
+    const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true;
+    if (parent) parent.add(o); return o;
+  };
+  const disc = (r, h, seg = 48) => new THREE.CylinderGeometry(r, r, h, seg).rotateX(Math.PI / 2);
+  const extrude = (shape, depth, bevel = 0.004) => {
+    const g = new THREE.ExtrudeGeometry(shape, { depth: depth - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 20 });
+    g.translate(0, 0, -depth / 2 + bevel); return g;
+  };
+  const hole = (x, y, r) => new THREE.Path().absarc(x, y, r, 0, Math.PI * 2, true);
+  const slot = (x, y, w, h) => { const p = new THREE.Path(), r = h / 2;
+    p.absarc(x + w / 2 - r, y, r, -Math.PI / 2, Math.PI / 2, false); p.absarc(x - w / 2 + r, y, r, Math.PI / 2, Math.PI * 1.5, false); return p; };
+
+  /* tapered link from (0,0) along +x */
+  const linkGeo = (len, r0, r1, t) => {
+    const a = Math.acos((r0 - r1) / len), s = new THREE.Shape();
+    s.absarc(0, 0, r0, a, Math.PI * 2 - a, false);
+    s.absarc(len, 0, r1, -a, a, false);
+    s.closePath();
+    for (let i = 0; i < 5; i++) { const q = i * Math.PI * 2 / 5; s.holes.push(hole(Math.cos(q) * r0 * 0.62, Math.sin(q) * r0 * 0.62, 0.005)); }
+    return extrude(s, t);
+  };
+  const UP = 0.24, LOW = 0.42, HIP = 0.17, SIDE = 0.245;
+
+  const robot = new THREE.Group(); scene.add(robot);      // origin at the axle, pitched by theta
+  const body = new THREE.Group(); robot.add(body);        // origin at hip height
+
+  { /* top plate with its perforations and cable slots */
+    const s = new THREE.Shape(), a = 0.335, b = 0.27, c = 0.03;
+    s.moveTo(-a + c, -b); s.lineTo(a - c, -b); s.lineTo(a, -b + c); s.lineTo(a, b - c); s.lineTo(a - c, b); s.lineTo(-a + c, b); s.lineTo(-a, b - c); s.lineTo(-a, -b + c); s.closePath();
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) s.holes.push(hole(0.05 + i * 0.047, -0.14 + j * 0.047, 0.016));
+    s.holes.push(slot(-0.13, 0.075, 0.2, 0.05), slot(-0.13, -0.045, 0.2, 0.05));
+    const g = extrude(s, 0.018); g.rotateX(-Math.PI / 2);
+    mesh(g, M.plate, 0, 0.135, 0, body);
+    mesh(new THREE.BoxGeometry(0.012, 0.004, 0.36), M.white, -0.285, 0.146, 0, body);
+    const bolt = disc(0.008, 0.006, 6).rotateX(Math.PI / 2);
+    for (const x of [-0.25, 0, 0.25]) for (const z of [-0.24, 0.24]) mesh(bolt, M.steel, x, 0.147, z, body);
+  }
+  for (const side of [-1, 1]) {
+    /* side plate: a beam with a belly between the two hips */
+    const s = new THREE.Shape();
+    s.moveTo(-0.33, 0.125); s.lineTo(0.33, 0.125); s.lineTo(0.33, 0.06); s.lineTo(0.27, 0.045); s.lineTo(0.235, -0.06);
+    s.lineTo(0.12, -0.125); s.lineTo(-0.12, -0.125); s.lineTo(-0.235, -0.06); s.lineTo(-0.27, 0.045); s.lineTo(-0.33, 0.06); s.closePath();
+    for (const x of [-0.06, 0.06]) for (const y of [-0.08, 0.0, 0.07]) s.holes.push(hole(x, y, 0.008));
+    mesh(extrude(s, 0.03), M.plate, 0, 0, side * SIDE, body);
+    for (const x of [-HIP, HIP]) {
+      mesh(disc(0.092, 0.085), M.motor, x, 0, side * (SIDE - 0.062), body);
+      mesh(disc(0.072, 0.02), M.link, x, 0, side * (SIDE - 0.112), body);
+      const rib = new THREE.BoxGeometry(0.02, 0.012, 0.075);
+      for (let i = 0; i < 16; i++) { const q = i * Math.PI / 8, o = mesh(rib, M.motor, x + Math.cos(q) * 0.092, Math.sin(q) * 0.092, side * (SIDE - 0.062), body); o.rotation.z = q + Math.PI / 2; }
+    }
+  }
+  /* what is inside */
+  mesh(new THREE.BoxGeometry(0.42, 0.014, 0.4), M.plate, 0, -0.1, 0, body);
+  mesh(new THREE.BoxGeometry(0.34, 0.075, 0.13), M.white, 0.05, -0.05, 0, body);
+  mesh(new THREE.BoxGeometry(0.3, 0.006, 0.22), M.pcb, 0, 0.055, 0, body);
+  mesh(new THREE.BoxGeometry(0.05, 0.012, 0.05), M.motor, -0.05, 0.064, 0.02, body);
+  for (const z of [-0.08, 0.08]) mesh(new THREE.BoxGeometry(0.16, 0.018, 0.012), M.gold, -0.02, 0.066, z, body);
+  mesh(new THREE.BoxGeometry(0.05, 0.03, 0.06), M.gold, 0.13, 0.07, 0.03, body);
+  for (const x of [-0.29, 0.29]) { const g = new THREE.CylinderGeometry(0.009, 0.009, SIDE * 2, 12).rotateX(Math.PI / 2); mesh(g, M.steel, x, 0.09, 0, body); }
+  [[0.1, M.red, 0], [0.13, M.red, 0.03], [0.09, M.rubber, -0.04], [0.12, M.gold, -0.07]].forEach(([h, m, z]) => {
+    const c = new THREE.CatmullRomCurve3([[0.2, -0.05, z], [0.285, -0.02, z + 0.02], [0.27, h - 0.04, z + 0.05], [0.13, 0.07, z + 0.03]].map(p => new THREE.Vector3(...p)));
+    mesh(new THREE.TubeGeometry(c, 24, 0.0075, 8), m, 0, 0, 0, body);
+  });
+  const led = mesh(new THREE.SphereGeometry(0.009, 12, 8), M.led, 0.2, 0.064, -0.07, body);
+  led.castShadow = false;
+
+  /* legs: a five-bar per side, two driven links meeting at the wheel */
+  const upperGeo = linkGeo(UP, 0.062, 0.05, 0.026), lowerGeo = linkGeo(LOW, 0.05, 0.058, 0.026);
+  const legs = [], wheels = [];
+  const lathe = [[0.052, -0.05], [0.112, -0.05], [0.128, -0.046], [0.136, -0.03], [0.1385, 0], [0.136, 0.03], [0.128, 0.046], [0.112, 0.05], [0.052, 0.05]].map(p => new THREE.Vector2(...p));
+  const tyreGeo = new THREE.LatheGeometry(lathe, 96).rotateX(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    for (const fore of [-1, 1]) {
+      const zU = side * (SIDE + 0.032), zL = side * (SIDE + (fore > 0 ? 0.062 : 0.004));
+      const upper = mesh(upperGeo, M.link, 0, 0, zU, robot);
+      const lower = mesh(lowerGeo, M.link, 0, 0, side * (SIDE + 0.062), robot);
+      lower.position.z = fore > 0 ? side * (SIDE + 0.062) : side * (SIDE + 0.09);
+      if (fore < 0) { upper.position.z = side * (SIDE + 0.034); }
+      const knee = new THREE.Group(); robot.add(knee);
+      mesh(disc(0.054, 0.014), fore > 0 ? M.yellow : M.link, 0, 0, side * (SIDE + (fore > 0 ? 0.083 : 0.11)), knee);
+      mesh(disc(0.044, 0.02), fore > 0 ? M.yellow : M.motor, 0, 0, side * (SIDE + 0.047), knee);
+      mesh(disc(0.02, 0.026, 24), M.motor, 0, 0, side * (SIDE + (fore > 0 ? 0.083 : 0.11)), knee);
+      mesh(disc(0.009, 0.034, 6), M.steel, 0, 0, side * (SIDE + (fore > 0 ? 0.083 : 0.11)), knee);
+      legs.push({ fore, upper, lower, knee });
+    }
+    const w = new THREE.Group(); w.position.z = side * (SIDE + 0.175); robot.add(w);
+    mesh(tyreGeo, M.rubber, 0, 0, 0, w);
+    const lug = new THREE.BoxGeometry(0.010, 0.012, 0.058), N = 40;
+    const tread = new THREE.InstancedMesh(lug, M.rubber, N * 2), o = new THREE.Object3D();
+    for (let i = 0; i < N * 2; i++) {
+      const half = i % 2 ? 1 : -1, q = (i >> 1) / N * Math.PI * 2 + (half > 0 ? 0.03 : 0);
+      o.rotation.set(0, 0, 0); o.position.set(Math.cos(q) * 0.1335, Math.sin(q) * 0.1335, half * 0.025);
+      o.rotation.order = "ZXY"; o.rotation.z = q + Math.PI / 2; o.rotation.y = half * 0.55; o.rotation.x = -half * 0.13; o.updateMatrix(); tread.setMatrixAt(i, o.matrix);
+    }
+    tread.castShadow = true; w.add(tread);
+    mesh(disc(0.106, 0.088), M.motor, 0, 0, 0, w);
+    mesh(disc(0.05, 0.106), M.link, 0, 0, 0, w);
+    const dots = new THREE.InstancedMesh(disc(0.0042, 0.004, 10), M.plate, 36);
+    for (let i = 0; i < 36; i++) { const q = i / 36 * Math.PI * 2; o.rotation.set(0, 0, 0); o.position.set(Math.cos(q) * 0.093, Math.sin(q) * 0.093, side * 0.0445); o.updateMatrix(); dots.setMatrixAt(i, o.matrix); }
+    w.add(dots);
+    for (let i = 0; i < 5; i++) { const q = i / 5 * Math.PI * 2; mesh(disc(0.0065, 0.004, 6), M.steel, Math.cos(q) * 0.032, Math.sin(q) * 0.032, side * 0.054, w); }
+    mesh(disc(0.062, 0.012), M.yellow, 0, 0, side * (SIDE + 0.112), robot);
+    wheels.push(w);
+  }
+
+  /* ---------------- light ---------------- */
+  const sun = new THREE.DirectionalLight("#fff", 5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -2.6, right: 2.6, top: 2.2, bottom: -1.6, near: 1, far: 22 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.012; sun.shadow.radius = 3;
+  const key = new THREE.DirectionalLight("#fff", 1);
+  const fill = new THREE.HemisphereLight("#fff", "#3a3a34", 1);
+  scene.add(sun, sun.target, key, key.target, fill);
+
+  /* ---------------- drifting motes, catching the light ---------------- */
+  const MN = 170, motePos = new Float32Array(MN * 3), moteS = [];
+  for (let i = 0; i < MN; i++) { motePos.set([(rnd() - 0.5) * 9, rnd() * 2.4, (rnd() - 0.6) * 9], i * 3); moteS.push(rnd() * 7); }
+  const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+  const dot = tex(64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "#fff"); g.addColorStop(0.3, "rgba(255,255,255,.5)"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, true);
+  const moteMat = new THREE.PointsMaterial({ map: dot, size: 0.03, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const motes = new THREE.Points(moteGeo, moteMat); motes.frustumCulled = false; scene.add(motes);
+
+  /* ---------------- dawn and dusk ---------------- */
+  const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
+  const ca = new THREE.Color(), cb = new THREE.Color();
+  const blend = (target, k, t) => target.copy(ca.set(DAWN[k])).lerp(cb.set(NIGHT[k]), t);
+  const num = (k, t) => DAWN[k] + (NIGHT[k] - DAWN[k]) * t;
+  let envs = null;
+  envs = [0, 1].map(t => {
+    setTime(t);
+    envScene.add(sky);
+    const e = pmrem.fromScene(envScene, 0, 1, 900).texture;
+    return e;
+  });
+  world.add(sky); sky.renderOrder = -10;
+  function setTime(t) {
+    for (const k of ["top", "mid", "low", "glow", "near", "far", "mist"]) blend(U[k].value, k, t);
+    SUN.set(...(t > 0.5 ? NIGHT : DAWN).at).normalize();
+    U.stars.value = num("stars", t);
+    blend(sun.color, "sun", t); sun.intensity = num("sunI", t);
+    blend(fill.color, "fill", t); fill.intensity = num("fillI", t);
+    blend(key.color, "fill", t); key.intensity = 3.4 + 2.2 * t;
+    blend(moteMat.color, "glow", t);
+    scene.environment = envs ? envs[t > 0.5 ? 1 : 0] : null;
+    scene.environmentIntensity = num("env", t);
+  }
+
+  /* ---------------- pose ---------------- */
+  const knee = (hx, hy, fore) => {                       // circle intersection, bent outwards
+    const d = Math.min(Math.hypot(hx, hy), UP + LOW - 1e-4), a = (LOW * LOW - UP * UP + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, LOW * LOW - a * a)), ux = hx / d, uy = hy / d;
+    return [ux * a + fore * uy * h, uy * a - fore * ux * h];
+  };
+  let camX = 0, shownX = 0;
+  function pose(dt) {
+    const p = window.robot.pose();
+    robot.position.set(p.x, 0.14 + p.axle, 0);
+    robot.rotation.z = -p.th;
+    body.position.y = p.leg;
+    for (const L of legs) {
+      const hx = L.fore * HIP, [kx, ky] = knee(hx, p.leg, L.fore);
+      L.upper.position.x = hx; L.upper.position.y = p.leg; L.upper.rotation.z = Math.atan2(ky - p.leg, kx - hx);
+      L.lower.position.x = kx; L.lower.position.y = ky; L.lower.rotation.z = Math.atan2(-ky, -kx);
+      L.knee.position.set(kx, ky, 0);
+    }
+    for (const w of wheels) w.rotation.z = -p.phi + p.th;
+    M.led.color.set(p.phase === "balancing" ? "#9dffb8" : "#ff4a30");
+
+    camX += (p.x - camX) * (1 - Math.exp(-dt * 3.2));
+    shownX = p.x;
+    world.position.x = camX;
+    ground.position.x = Math.round(camX / TILE) * TILE;
+    homeMark.position.x = p.home;
+    const m = new THREE.Matrix4(), base = Math.round(camX);
+    for (let i = 0; i < TICKS; i++) {
+      const x = base + (i - 40) * 0.5, long = Math.abs(x % 1) < 0.01, h = long ? 0.3 : 0.14;
+      m.makeScale(1, 1, h).setPosition(x, 0.0015, 0.95 + h / 2);
+      ticks.setMatrixAt(i, m);
+    }
+    ticks.instanceMatrix.needsUpdate = true;
+    sun.target.position.set(p.x, 0.3, 0.3); sun.position.copy(sun.target.position).addScaledVector(SUN, 11);
+  }
+
+  /* ---------------- camera from scroll ---------------- */
+  const KEYS = ["az", "el", "d", "y", "fov", "sx", "sy", "night"];
+  const narrow = () => innerWidth < 760 || innerWidth / innerHeight < 0.9;
+  const shot = el => { const s = SHOTS[el.dataset.shot]; return narrow() ? { ...s, ...s.m } : s; };
+  function wanted() {
+    const c = innerHeight / 2, mids = shots.map(el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2 - c; });
+    let i = mids.findIndex(v => v > 0);
+    if (i === -1) i = shots.length;
+    if (i === 0) return shot(shots[0]);
+    if (i === shots.length) return shot(shots[i - 1]);
+    /* no blending across the opaque part of the page */
+    if (shots[i].dataset.shot === "end") return shot(Math.abs(mids[i]) < innerHeight ? shots[i] : shots[i - 1]);
+    let t = -mids[i - 1] / (mids[i] - mids[i - 1]); t = Math.max(0, Math.min(1, (t - 0.12) / 0.76)); t = t * t * (3 - 2 * t);
+    const a = shot(shots[i - 1]), b = shot(shots[i]), o = {};
+    for (const k of KEYS) o[k] = a[k] + (b[k] - a[k]) * t;
+    return o;
+  }
+  let cam = null, W = 0, H = 0, ratio = Math.min(devicePixelRatio || 1, 2);
+  const rad = Math.PI / 180, robotScreen = new THREE.Vector3();
+  function resize() {
+    W = stage.clientWidth; H = stage.clientHeight;
+    renderer.setPixelRatio(ratio); renderer.setSize(W, H, false);
+    mirror.setSize(Math.ceil(W * ratio * 0.6), Math.ceil(H * ratio * 0.6));
+  }
+  function aim(dt, time) {
+    const w = wanted();
+    if (!cam || Math.abs(cam.night - w.night) > 0.5) { cam = { ...w }; setTime(w.night); }   // a cut, not a move
+    const k = calm ? 1 : 1 - Math.exp(-dt * 5);
+    for (const q of KEYS) cam[q] += (w[q] - cam[q]) * k;
+    const sway = calm ? 0 : 1, az = (cam.az + Math.sin(time * 0.17) * 1.6 * sway) * rad, el = (cam.el + Math.sin(time * 0.23) * 0.35 * sway) * rad;
+    const y = cam.y;
+    camera.position.set(camX + Math.sin(az) * Math.cos(el) * cam.d, Math.max(0.07, y + Math.sin(el) * cam.d - (el < 0.1 ? 0.12 : 0)), Math.cos(az) * Math.cos(el) * cam.d);
+    camera.lookAt(camX, y, 0);
+    camera.fov = cam.fov; camera.aspect = W / H;
+    camera.setViewOffset(W, H, -cam.sx * W, cam.sy * H, W, H);
+    key.position.set(camera.position.x - 2, 3.5, camera.position.z + 1); key.target.position.set(camX, 0.4, 0);
+    robotScreen.set(shownX, 0.5, 0).project(camera);
+  }
+
+  function reflect() {
+    mirrorCam.fov = camera.fov; mirrorCam.aspect = camera.aspect; mirrorCam.near = camera.near; mirrorCam.far = camera.far;
+    mirrorCam.setViewOffset(W, H, -cam.sx * W, -cam.sy * H, W, H);      // same framing, upside down
+    mirrorCam.position.set(camera.position.x, -camera.position.y, camera.position.z);
+    mirrorCam.lookAt(camX, -cam.y, 0); mirrorCam.updateMatrixWorld();
+    mirrorVP.multiplyMatrices(mirrorCam.projectionMatrix, mirrorCam.matrixWorldInverse);
+    ground.visible = ticks.visible = homeMark.visible = motes.visible = false;
+    renderer.setRenderTarget(mirror); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
+    ground.visible = ticks.visible = homeMark.visible = motes.visible = true;
+  }
+
+  /* ---------------- shoving ---------------- */
+  const near = ev => {
+    const x = (robotScreen.x + 1) / 2 * innerWidth, y = (1 - robotScreen.y) / 2 * innerHeight;
+    const r = Math.max(130, Math.min(innerHeight * 0.42, 1.1 / cam.d * innerHeight));
+    return Math.hypot(ev.clientX - x, ev.clientY - y) < r ? (ev.clientX < x ? 1 : -1) : 0;
+  };
+  const busy = t => t.closest("a, button, input, select, summary, label, .panel, h1, h2, p, li");
+  for (const area of document.querySelectorAll(".film, .finale")) {
+    area.addEventListener("click", ev => { if (cam && !busy(ev.target)) { const d = near(ev); if (d && window.robot.shove(d)) ring(ev); } });
+    area.addEventListener("pointermove", ev => { if (cam && ev.pointerType === "mouse") area.style.cursor = !busy(ev.target) && near(ev) ? "pointer" : ""; });
+  }
+  function ring(ev) {
+    if (calm) return;
+    const r = document.createElement("i"); r.className = "ring"; r.style.left = ev.clientX + "px"; r.style.top = ev.clientY + "px";
+    document.body.append(r); r.addEventListener("animationend", () => r.remove());
+  }
+
+  /* ---------------- loop: draws only while the scene can be seen ---------------- */
+  const areas = [...document.querySelectorAll(".film, .finale")], onscreen = new Set();
+  const watch = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? onscreen.add(e.target) : onscreen.delete(e.target)));
+  areas.forEach(a => watch.observe(a));
+  new ResizeObserver(resize).observe(stage);
+  stage.append(renderer.domElement); resize();
+
+  let last = performance.now(), slow = 0, count = 0, first = true;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const raw = (now - last) / 1000, dt = Math.min(raw, 0.05); last = now;
+    if (!onscreen.size) { count = slow = 0; return; }
+    const time = now / 1000;
+    U.time.value = calm ? 0 : time;
+    pose(dt); aim(dt, time);
+    if (!calm) {
+      for (let i = 0; i < MN; i++) { motePos[i * 3 + 1] += Math.sin(time * 0.4 + moteS[i]) * 0.0006; motePos[i * 3] += 0.0009; if (motePos[i * 3] > 4.5) motePos[i * 3] -= 9; }
+      moteGeo.attributes.position.needsUpdate = true;
+    }
+    motes.position.x = camX;
+    reflect();
+    renderer.shadowMap.autoUpdate = false;                 // the mirror pass already drew them
+    renderer.render(scene, camera);
+    renderer.shadowMap.autoUpdate = true;
+    if (first) { first = false; stage.classList.add("live"); }
+    /* trade resolution for frame rate on slow machines */
+    slow += raw; if (++count === 50) { if (slow / count > 0.024 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); resize(); } count = slow = 0; }
+  }
+  requestAnimationFrame(frame);
+}

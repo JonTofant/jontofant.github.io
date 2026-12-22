@@ -5,8 +5,10 @@
    at 240 Hz, full-state feedback u = k1*x + k2*x' + k3*th + k4*th'.
    Vertical: body and wheels as two masses joined by a spring-damper
    leg, so the robot can leave the ground and land again.
-   Driving: the same controller tracks a moving reference, the wheels
-   steer differentially, and js/course.js supplies ground and walls.
+   Driving: velocity control. The keys set a speed; plan() turns it into
+   a lean, a wheel speed and a force that belong together, and feedback
+   only cleans up what is left. The wheels steer differentially, and
+   js/course.js supplies ground and walls.
 
    No drawing happens here: the 3D scene (js/scene.js) reads
    window.robot every frame.
@@ -43,7 +45,9 @@
 
   var TRACK = 0.42;      // half the distance between the wheels [m]
   var V_MAX = 3.4;       // top driving speed [m/s]
-  var A_MAX = 3.6;       // driving acceleration [m/s²]
+  var A_MAX = 4.0;       // driving acceleration [m/s²]
+  var SNAP = 10;         // how quickly it takes up a lean [rad/s]
+  var ELL = 4 / 3 * L_HALF;                         // axle to centre of percussion [m]
   var YAW_MAX = 2.6;     // turning rate [rad/s]
   var CROUCH = 0.33, PUSH = 0.62, TUCK = 0.38;      // leg set-points of a jump [m]
 
@@ -55,6 +59,7 @@
   var lift = 0, hookFrom = LEG;                     // crane clock [s], 0 = not in use
   var crane = 0;                                    // hook position: 0 out of sight, 1 on the robot
   var k = { k1: 3.0, k2: 6.0, k3: 55, k4: 12 };
+  var kd = { v: 11.5, th: 105, w: 24.7 };            // driving: LQR on speed, pitch, pitch rate
   var cut = false;                                  // controller switched off
   var u = 0;
   var phase = "balancing";                          // balancing | down | rising
@@ -63,7 +68,9 @@
   /* driving: s.x becomes the position error, pos the place in the world */
   var driving = false;
   var keys = { fwd: 0, turn: 0, jump: false };
-  var pos = { x: 0, z: 0, yaw: 0 }, yawV = 0, vRef = 0, aRef = 0, roll = 0;
+  var pos = { x: 0, z: 0, yaw: 0 }, yawV = 0, roll = 0;
+  var split = 0, flex = 0;                          // left wheel above right; how much of it the legs take up
+  var ref = { y: 0, a: 0, j: 0, v: 0, th: 0, w: 0, f: 0 };   // the plan, see plan()
   var ground = 0, slope = 0;                        // under the axle
   var legRef = LEG, legK = 1, jump = "", jumpT = 0, airT = 0;
   var run = { got: 0, time: 0, air: 0, done: false };
@@ -71,12 +78,10 @@
 
   function control(airborne) {
     if (driving) {
+      var eth = s.th - ref.th, ew = s.w - ref.w, att = kd.th * eth + kd.w * ew;
       /* in the air only the attitude terms make sense */
-      if (airborne) return Math.max(-U_MAX, Math.min(U_MAX, k.k3 * s.th + k.k4 * s.w));
-      var a = aRef, grade = (M_CART + M_POLE) * G * slope;   // lean into it, carry the hill
-      return Math.max(-U_MAX, Math.min(U_MAX,
-        k.k1 * s.x + k.k2 * (s.v - vRef) + k.k3 * (s.th - a / G) + k.k4 * s.w +
-        (M_CART + M_POLE) * a + grade + B_CART * s.v));
+      var f = airborne ? att : att + kd.v * (s.v - ref.v) + ref.f + B_CART * s.v + (M_CART + M_POLE) * G * slope;
+      return Math.max(-U_MAX, Math.min(U_MAX, f));
     }
     if (cut) return 0;
     return Math.max(-U_MAX, Math.min(U_MAX, k.k1 * s.x + k.k2 * s.v + k.k3 * s.th + k.k4 * s.w));
@@ -131,12 +136,26 @@
     if (air) { airT += H; } else { if (airT > 0.15) run.air = airT; airT = 0; }
   }
 
+  /* The point ELL above the axle obeys y'' = g·tan(th) whatever the wheels do
+     (the pendulum's flat output). So plan the speed of that point smoothly and
+     read everything else off it: the lean is y''/g and never starts out the
+     wrong way, and the wheels roll back just as far as that lean needs. */
+  function plan(cmd, air) {
+    var want = air ? 0 : Math.max(-A_MAX, Math.min(A_MAX, (cmd - ref.y - ref.a * 2 / SNAP) * 3.2));
+    var snap = SNAP * SNAP * (want - ref.a) - 2 * SNAP * ref.j;
+    ref.j += snap * H; ref.a += ref.j * H; ref.y += ref.a * H;
+    var c2 = 1 / (1 + ref.a * ref.a / G / G), thA = snap / G * c2;
+    ref.th = Math.atan(ref.a / G);
+    ref.w = ref.j / G * c2;
+    ref.v = ref.y - ELL * ref.w;
+    ref.f = (M_CART + M_POLE) * (ref.a - ELL * thA) + M_POLE * L_HALF * thA;
+  }
+  function clearPlan(v) { ref.y = v; ref.a = ref.j = ref.th = ref.w = ref.f = 0; ref.v = v; }
+
   function stepDrive() {
     var C = window.course, up = phase === "balancing";
-    var cmd = up ? keys.fwd * V_MAX : 0, air = yw > ground + 0.002;
-    var want = Math.max(-A_MAX, Math.min(A_MAX, (cmd - vRef) * 5));
-    aRef += ((air ? 0 : want) - aRef) * 0.05;
-    vRef = up ? vRef + aRef * H : 0;
+    var air = yw > ground + 0.002;
+    if (up) plan(keys.fwd * V_MAX, air); else clearPlan(0);
     yawV += ((up ? keys.turn * YAW_MAX : 0) - yawV) * (air ? 0.004 : 0.035);
     pos.yaw += yawV * H;
 
@@ -144,7 +163,7 @@
     pos.x += fx * s.v * H; pos.z += fz * s.v * H;
 
     /* walls: one circle per wheel, one for the chassis */
-    [[1, 0.13, yw], [-1, 0.13, yw], [0, 0.3, yw + 0.34]].forEach(function (c) {
+    [[1, 0.13, yw - split / 2], [-1, 0.13, yw + split / 2], [0, 0.3, yb - 0.05]].forEach(function (c) {
       var hit = C.wall(pos.x - fz * c[0] * TRACK, pos.z + fx * c[0] * TRACK, c[1], c[2]);
       if (!hit) return;
       pos.x += hit.x * hit.depth; pos.z += hit.z * hit.depth;
@@ -154,7 +173,7 @@
         s.v += n * into * 1.15;
         yawV -= c[0] * into * (s.v > 0 ? -1 : 1) * -1.2;
       }
-      vRef = s.v; s.x = 0; aRef *= 0.9;             // no leaning into a wall
+      if (into > 0) clearPlan(s.v);                 // no leaning into a wall
     });
 
     /* loose spools */
@@ -174,11 +193,15 @@
     C.stepSpools(H);
 
     /* what each wheel stands on */
-    var R = C.support(pos.x - fz * TRACK, pos.z + fx * TRACK, yw), L = C.support(pos.x + fz * TRACK, pos.z - fx * TRACK, yw);
+    var R = C.support(pos.x - fz * TRACK, pos.z + fx * TRACK, yw - split / 2), L = C.support(pos.x + fz * TRACK, pos.z - fx * TRACK, yw + split / 2);
     ground = (R.h + L.h) / 2;
     slope = ((R.gx + L.gx) * fx + (R.gz + L.gz) * fz) / 2;
-    var bank = yw > ground + 0.002 ? 0 : Math.atan2(L.h - R.h, 2 * TRACK);
-    roll += (bank - roll) * 0.05;
+    /* one wheel higher: that leg shortens and the other reaches, which keeps
+       the body level; it tilts by whatever is beyond their travel */
+    split += air ? -split * 0.02 : (L.h - R.h - split) * 0.2;
+    var leg = yb - yw, room = 2 * Math.max(0, Math.min(LEG_MAX - leg, leg - LEG_MIN));
+    flex += (Math.max(-room, Math.min(room, split)) - flex) * 0.2;
+    roll = Math.atan2(split - flex, 2 * TRACK);
 
     C.pulleys.forEach(function (p) {
       if (p.got || !up) return;
@@ -227,8 +250,7 @@
     }
 
     s.v += xAcc * H;
-    s.x += (s.v - (driving ? vRef : 0)) * H;
-    if (driving) s.x = airborne ? 0 : Math.max(-0.4, Math.min(0.4, s.x));
+    if (!driving) s.x += s.v * H;                   // driving: pos keeps the place instead
     s.w += thAcc * H;
     s.th += s.w * H;
 
@@ -273,7 +295,7 @@
   function reset() {
     s.x = 0; s.v = 0; s.th = (Math.random() - 0.5) * 0.06; s.w = 0;
     u = 0; yw = vw = vb = 0; yb = LEG; lift = crane = 0; phase = "balancing"; timer = 0;
-    ground = slope = roll = yawV = vRef = aRef = 0; legRef = LEG; legK = 1; jump = ""; airT = 0; cut = false;
+    ground = slope = roll = split = flex = yawV = 0; clearPlan(0); legRef = LEG; legK = 1; jump = ""; airT = 0; cut = false;
   }
 
   /* ---------------- driving ---------------- */
@@ -356,7 +378,7 @@
   /* read by js/scene.js; also handy from the console */
   window.robot = {
     pose: function () {
-      return { x: driving ? pos.x : home + s.x, z: pos.z, yaw: pos.yaw, roll: roll, home: home, driving: driving,
+      return { x: driving ? pos.x : home + s.x, z: pos.z, yaw: pos.yaw, roll: roll, flex: flex, home: home, driving: driving,
                th: s.th, phi: phi, turn: pos.yaw * TRACK / WHEEL_R, crane: crane, axle: yw, leg: yb - yw, u: u, phase: phase };
     },
     state: function () { return { x: s.x, v: s.v, th: s.th, w: s.w, u: u, phase: phase, yw: yw, stats: stats }; },

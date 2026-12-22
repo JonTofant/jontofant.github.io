@@ -19,7 +19,7 @@ js/scene.js           — the 3D scene: robot, ground, hills, sky, scroll-driven
 js/main.js            — header and the robot riding on it, footer year, lazy video loading
 js/vendor/            — three.js (MIT)
 assets/img/           — photos & renders; biped-cutout.png is biped-cad.png without its background
-assets/poster/        — first frames for the videos; scene.jpg is a still of the 3D scene
+assets/poster/        — first frames for the videos; scene.jpg is a still of the 3D scene, shown only without WebGL
 assets/fonts/         — Archivo variable (OFL)
 assets/video/         — 13 clips from the Retzhof 2026 talk (~28 MB)
 ```
@@ -41,7 +41,7 @@ rendering stops while neither is on screen.
   obstacles, spools and pulleys are plain lists in `course.js`.
 - **Light.** `DAWN` and `NIGHT` in `scene.js` hold every colour in the scene.
 - **Slow machines.** Resolution steps down when the frame rate drops. Without
-  WebGL, `assets/poster/scene.jpg` stays in place of the scene.
+  WebGL, `assets/poster/scene.jpg` takes the place of the scene.
 
 `scene.js` is an ES module, so opening `index.html` from disk will not load it;
 use a local server (below).

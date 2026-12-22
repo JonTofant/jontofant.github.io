@@ -105,7 +105,7 @@
         <div class="buttons">
           <button class="btn btn-main" id="shove-left" type="button">← Shove</button>
           <button class="btn btn-main" id="shove-right" type="button">Shove →</button>
-          <button class="btn btn-main" id="drop" type="button">Drop it</button>
+          <button class="btn btn-main" id="drop" type="button">Lift and drop</button>
           <button class="btn btn-main" id="cut" type="button">Cut the controller</button>
           <button class="btn" id="pendulum-pause" type="button" aria-pressed="false">Pause</button>
         </div>
@@ -452,7 +452,7 @@
       </dl>
       <button class="btn" id="drive-stop" type="button">Stop (Esc)</button>
     </div>
-    <footer>© <span id="year">2026</span> Jon Tofant. Hand-written HTML, CSS and JS, and yes, the physics is real.</footer>
+    <footer>© <span id="year">2026</span> Jon Tofant. The physics here is a simplified version of what the robots are trained on.</footer>
   </section>
 
 </main>
@@ -467,6 +467,6 @@
 <script src="js/course.js"></script>
 <script src="js/pendulum.js"></script>
 <script src="js/main.js"></script>
-<script type="module" src="js/scene.js"></script>
+<script type="module" src="js/scene.js" onerror="document.documentElement.classList.add('no-webgl')"></script>
 </body>
 </html>

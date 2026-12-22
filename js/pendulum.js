@@ -30,7 +30,9 @@
   var LEG_C = 13;        // leg damping / body mass [1/s]
   var LEG_MIN = 0.30, LEG_MAX = 0.62;
   var WHEEL_RATIO = 0.35;   // wheel mass / body mass
-  var DROP_H = 0.85;     // height of the "drop" button [m]
+  var DROP_H = 0.6;     // how high the crane lifts it [m]
+  var HANG = 0.60;       // leg length while hanging [m]
+  var T_HOOK = 0.8, T_HOIST = 1.5, T_HOLD = 0.6;    // crane timing [s]
 
   var TH_CRASH = 0.95;   // past this the controller gives up [rad]
   var TH_FLOOR = 1.00;   // front or rear knee touches the ground [rad]
@@ -50,7 +52,8 @@
   var home = 0;                                     // world position of x = 0
   var phi = 0, phiV = 0;                            // wheel angle, rate
   var yw = 0, vw = 0, yb = LEG, vb = 0;             // axle and hip heights
-  var lift = 0;                                     // > 0 while being hoisted
+  var lift = 0, hookFrom = LEG;                     // crane clock [s], 0 = not in use
+  var crane = 0;                                    // hook position: 0 out of sight, 1 on the robot
   var k = { k1: 3.0, k2: 6.0, k3: 55, k4: 12 };
   var cut = false;                                  // controller switched off
   var u = 0;
@@ -80,15 +83,20 @@
   }
 
   function stepVertical() {
-    if (lift > 0) {                                 // hoisted by an invisible hand
-      lift = Math.max(0, lift - H);
-      var k = 1 - lift / 0.7;
-      yw = DROP_H * k * k * (3 - 2 * k);
-      yb += (yw + LEG + 0.03 - yb) * 0.05;
-      vw = vb = 0;
-      s.th *= 0.985; s.w *= 0.97;
-      return;
-    }
+    if (lift > 0) {
+      lift += H;
+      crane = Math.min(1, lift / T_HOOK);
+      if (lift > T_HOOK) {                          // on the hook: body first, then the wheels
+        var q = Math.min(1, (lift - T_HOOK) / T_HOIST);
+        yb = hookFrom + (DROP_H + HANG - hookFrom) * q * q * (3 - 2 * q);
+        yw = Math.max(0, yb - HANG);
+        vw = vb = 0;
+        s.th *= 0.985; s.w *= 0.97; s.v *= 0.985;
+        if (lift > T_HOOK + T_HOIST + T_HOLD) lift = 0;
+        return;
+      }
+      hookFrom = yb;
+    } else if (crane > 0) crane = Math.max(0, crane - H / 0.9);
     var leg = yb - yw;
     var f = LEG_W2 * legK * (legRef + G / (LEG_W2 * legK) - leg) - LEG_C * (vb - vw);
     vb += (f - G) * H;
@@ -250,7 +258,7 @@
 
   /* ---------------- disturbances ---------------- */
   function shove(dir) {
-    if (phase !== "balancing" || driving) return false;
+    if (phase !== "balancing" || driving || lift > T_HOOK) return false;
     stats.shoves++;
     s.w += dir * 1.6;
     s.v += dir * 0.5;
@@ -260,11 +268,11 @@
   function drop() {
     if (driving || phase !== "balancing" || yw > 0.002 || lift > 0) return;
     stats.drops++;
-    lift = 0.7;
+    lift = H;
   }
   function reset() {
     s.x = 0; s.v = 0; s.th = (Math.random() - 0.5) * 0.06; s.w = 0;
-    u = 0; yw = vw = vb = 0; yb = LEG; lift = 0; phase = "balancing"; timer = 0;
+    u = 0; yw = vw = vb = 0; yb = LEG; lift = crane = 0; phase = "balancing"; timer = 0;
     ground = slope = roll = yawV = vRef = aRef = 0; legRef = LEG; legK = 1; jump = ""; airT = 0; cut = false;
   }
 
@@ -289,7 +297,7 @@
   $("shove-right").addEventListener("click", function () { shove(1); });
   $("drop").addEventListener("click", drop);
   $("cut").addEventListener("click", function () {  // gravity does the rest
-    if (phase !== "balancing") return;
+    if (phase !== "balancing" || lift > 0) return;
     cut = true;
     if (Math.abs(s.w) < 0.3) s.w = s.th < 0 ? -0.3 : 0.3;
   });
@@ -305,8 +313,10 @@
     if (phase === "down") return "fell over";
     if (phase === "rising") return "getting back up";
     if (cut) return "on its own";
-    if (lift > 0) return "being lifted";
-    return yw > ground + 0.002 ? "airborne" : "balancing";
+    if (lift > T_HOOK + T_HOIST) return "hanging from the crane";
+    if (lift > T_HOOK) return "being lifted";
+    if (lift > 0) return "about to be lifted";
+    return yw > ground + 0.002 ? (driving ? "airborne" : "falling") : "balancing";
   }
   function clock(t) {
     var m = Math.floor(t / 60), sec = Math.floor(t % 60);
@@ -347,7 +357,7 @@
   window.robot = {
     pose: function () {
       return { x: driving ? pos.x : home + s.x, z: pos.z, yaw: pos.yaw, roll: roll, home: home, driving: driving,
-               th: s.th, phi: phi, turn: pos.yaw * TRACK / WHEEL_R, axle: yw, leg: yb - yw, u: u, phase: phase };
+               th: s.th, phi: phi, turn: pos.yaw * TRACK / WHEEL_R, crane: crane, axle: yw, leg: yb - yw, u: u, phase: phase };
     },
     state: function () { return { x: s.x, v: s.v, th: s.th, w: s.w, u: u, phase: phase, yw: yw, stats: stats }; },
     step: function (n) { for (var i = 0; i < n; i++) step(); },

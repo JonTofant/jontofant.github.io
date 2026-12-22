@@ -40,7 +40,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 } catch (e) {
-  document.documentElement.classList.add("no-webgl");   // the still image stays
+  document.documentElement.classList.add("no-webgl");   // shows the still image instead
 }
 if (renderer) start();
 
@@ -327,6 +327,20 @@ function start() {
     wheels.push(w);
   }
 
+  /* ---------------- crane: origin where the slings meet the top plate ---------------- */
+  const rig = new THREE.Group(); rig.visible = false; scene.add(rig);
+  {
+    const rod = (a, b, t, m) => {
+      const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), o = mesh(new THREE.CylinderGeometry(t, t, A.distanceTo(B), 10), m, 0, 0, 0, rig);
+      o.position.copy(A).add(B).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize());
+    };
+    for (const x of [-0.25, 0.25]) for (const z of [-0.24, 0.24]) { rod([x, 0, z], [0, 0.42, 0], 0.007, M.red); mesh(new THREE.SphereGeometry(0.016, 12, 8), M.steel, x, 0, z, rig); }
+    mesh(new THREE.TorusGeometry(0.04, 0.012, 10, 28, 4.6), M.steel, 0, 0.45, 0, rig).rotation.z = -1.4;
+    mesh(new THREE.BoxGeometry(0.17, 0.2, 0.1), M.yellow, 0, 0.6, 0, rig);
+    mesh(disc(0.06, 0.12), M.motor, 0, 0.62, 0, rig);
+    for (const x of [-0.035, 0.035]) rod([x, 0.7, 0], [x, 9, 0], 0.008, M.motor);
+  }
+
   /* ---------------- light ---------------- */
   const sun = new THREE.DirectionalLight("#fff", 5);
   sun.castShadow = true;
@@ -451,6 +465,9 @@ function start() {
     world.position.set(camX, 0, camZ);
     ground.position.set(Math.round(camX / TILE) * TILE, 0, Math.round(camZ / TILE) * TILE);
     poseCourse(p, dt);
+    const away = 1 - p.crane;
+    rig.visible = p.crane > 0;
+    rig.position.set(p.x + Math.sin(p.th) * (p.leg + 0.146), 0.14 + p.axle + Math.cos(p.th) * (p.leg + 0.146) + 3.2 * away * away, p.z);
     homeMark.position.x = p.home;
     const m = new THREE.Matrix4(), base = Math.round(camX);
     for (let i = 0; i < TICKS; i++) {
@@ -493,18 +510,21 @@ function start() {
     mirror.setSize(Math.ceil(W * ratio * 0.6), Math.ceil(H * ratio * 0.6));
   }
   const look = new THREE.Vector3(), eye = new THREE.Vector3(), chaseEye = new THREE.Vector3(), chaseLook = new THREE.Vector3();
+  let live = false;
   let chase = 0, chaseYaw = 0, ox = 0, oy = 0;
+  let arrive = calm ? 0 : 1;                               // opening move: the camera drifts in
   function aim(dt, time) {
     const w = wanted();
     if (!cam || Math.abs(cam.night - w.night) > 0.5) { cam = { ...w }; setTime(w.night); }   // a cut, not a move
     const k = calm ? 1 : 1 - Math.exp(-dt * 5);
     for (const q of KEYS) cam[q] += (w[q] - cam[q]) * k;
     const sway = calm ? 0 : 1, az = (cam.az + Math.sin(time * 0.17) * 1.6 * sway) * rad, el = (cam.el + Math.sin(time * 0.23) * 0.35 * sway) * rad;
-    const y = cam.y;
+    if (live) arrive *= Math.exp(-dt * 1.3);
+    const p = window.robot.pose(), up = p.driving ? 0 : p.crane * p.crane * (3 - 2 * p.crane);
+    const y = cam.y, d = cam.d * (1 + 0.16 * arrive + 0.14 * up);      // step back for the crane
     look.set(camX, y, camZ);
-    eye.set(camX + Math.sin(az) * Math.cos(el) * cam.d, Math.max(0.07, y + Math.sin(el) * cam.d - (el < 0.1 ? 0.12 : 0)), camZ + Math.cos(az) * Math.cos(el) * cam.d);
+    eye.set(camX + Math.sin(az) * Math.cos(el) * d, Math.max(0.07, y + Math.sin(el) * d - (el < 0.1 ? 0.12 : 0)), camZ + Math.cos(az) * Math.cos(el) * d);
     /* driving: swing round behind the robot and follow it */
-    const p = window.robot.pose();
     chase = Math.max(0, Math.min(1, chase + (p.driving ? dt / 1.4 : -1)));
     if (!chase) chaseYaw = p.yaw;
     chaseYaw += (p.yaw - chaseYaw) * (1 - Math.exp(-dt * 3.5));
@@ -515,7 +535,7 @@ function start() {
     look.lerp(chaseLook, c);
     camera.lookAt(look);
     camera.fov = cam.fov + (46 - cam.fov) * c; camera.aspect = W / H;
-    ox = -cam.sx * W * (1 - c); oy = (cam.sy * (1 - c) + 0.07 * c) * H;
+    ox = -cam.sx * W * (1 - c); oy = ((cam.sy - 0.09 * up) * (1 - c) + 0.07 * c) * H;
     camera.setViewOffset(W, H, ox, oy, W, H);
     key.intensity = 3.4 + 2.2 * cam.night + 6 * c;
     key.position.set(camera.position.x - 2, 3.5, camera.position.z + 1); key.target.position.set(camX, 0.4, camZ);
@@ -589,14 +609,16 @@ function start() {
   const areas = [...document.querySelectorAll(".film, .finale")], onscreen = new Set();
   const watch = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? onscreen.add(e.target) : onscreen.delete(e.target)));
   areas.forEach(a => watch.observe(a));
-  new ResizeObserver(resize).observe(stage);
+  let stale = false;                                       // resizing clears the canvas, so do it right before a draw
+  new ResizeObserver(() => { stale = true; }).observe(stage);
   stage.append(renderer.domElement); resize();
 
-  let last = performance.now(), slow = 0, count = 0, first = true;
+  let last = performance.now(), slow = 0, count = 0, warm = 0, steady = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     const raw = (now - last) / 1000, dt = Math.min(raw, 0.05); last = now;
     if (!onscreen.size) { count = slow = 0; return; }
+    if (stale) { stale = false; resize(); }
     const time = now / 1000;
     U.time.value = calm ? 0 : time;
     pose(dt); aim(dt, time);
@@ -609,9 +631,15 @@ function start() {
     renderer.shadowMap.autoUpdate = false;                 // the mirror pass already drew them
     renderer.render(scene, camera);
     renderer.shadowMap.autoUpdate = true;
-    if (first) { first = false; stage.classList.add("live"); document.documentElement.classList.add("can-drive"); }
+    document.documentElement.classList.toggle("lifting", rig.visible);
+    /* the first frames compile shaders and stutter: fade in once they run evenly */
+    if (!live) {
+      steady = raw < 0.05 ? steady + 1 : 0;
+      if (++warm < 20 && steady < 4) return;
+      live = true; stage.classList.add("live"); document.documentElement.classList.add("can-drive");
+    }
     /* trade resolution for frame rate on slow machines */
-    slow += raw; if (++count === 50) { if (slow / count > 0.024 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); resize(); } count = slow = 0; }
+    slow += raw; if (++count === 50) { if (slow / count > 0.024 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); stale = true; } count = slow = 0; }
   }
   requestAnimationFrame(frame);
 }

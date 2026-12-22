@@ -28,6 +28,20 @@
     { kind: "box",  x: 3.0,  z: -8.1, a: -0.2, l: 0.6, w: 0.6, h: 0.6 },
     { kind: "box",  x: 1.2,  z: -6.3, a: 0.7,  l: 0.6, w: 0.6, h: 0.6 }
   ];
+  /* the rooftop: parapets all round, a stairhouse and plant along the far side.
+     Drawn by js/scene.js; anything of kind "wall" stops the robot like a crate. */
+  var deck = { x0: -30, x1: 40, z0: -24, z1: 16, wall: 0.95 };
+  [[(deck.x0 + deck.x1) / 2, deck.z0, deck.x1 - deck.x0, 0.3], [(deck.x0 + deck.x1) / 2, deck.z1, deck.x1 - deck.x0, 0.3],
+   [deck.x0, (deck.z0 + deck.z1) / 2, 0.3, deck.z1 - deck.z0], [deck.x1, (deck.z0 + deck.z1) / 2, 0.3, deck.z1 - deck.z0]]
+    .forEach(function (p) { solids.push({ kind: "wall", part: "parapet", x: p[0], z: p[1], a: 0, l: p[2], w: p[3], h: deck.wall }); });
+  solids.push({ kind: "wall", part: "stairs", x: 5, z: -21, a: 0, l: 5, w: 3.6, h: 2.9 },
+              { kind: "wall", part: "plant", x: -6.5, z: -22, a: 0, l: 3.2, w: 1.7, h: 1.7 },
+              { kind: "wall", part: "plant", x: -11, z: -22, a: 0, l: 3.2, w: 1.7, h: 1.7 },
+              { kind: "wall", part: "plant", x: 33, z: -21.6, a: 0, l: 4.4, w: 2, h: 2.1 });
+  /* lamp posts */
+  var lamps = [[-21, -19], [12.5, -11], [30.8, -11], [14, 6], [33, 6]];
+  lamps.forEach(function (p) { solids.push({ kind: "wall", part: "lamp", x: p[0], z: p[1], a: 0, l: 0.3, w: 0.3, h: 4.4 }); });
+
   /* loose cable spools, like the ones on the lab floor: they slide when hit */
   var spools = [[3.4, 0.55], [5.2, -0.55], [7, 0.55], [26.5, -2.2], [27.1, -3.1], [26.2, -3.9], [6.6, -7.4]]
     .map(function (p) { return { x0: p[0], z0: p[1], x: p[0], z: p[1], vx: 0, vz: 0, a: 0, r: 0.17 }; });
@@ -108,6 +122,6 @@
     pulleys.forEach(function (p) { p.got = false; });
   }
 
-  window.course = { solids: solids, spools: spools, pulleys: pulleys, origin: origin,
+  window.course = { deck: deck, lamps: lamps, solids: solids, spools: spools, pulleys: pulleys, origin: origin,
                     support: support, wall: wall, stepSpools: stepSpools, reset: reset };
 })();

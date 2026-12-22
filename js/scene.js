@@ -61,19 +61,19 @@ function start() {
       return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
     float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++){ s += a*vn(p); p = p*2.03 + 17.1; a *= .5; } return s; }`;
 
-  /* ---------------- sky and mountains: a panorama rendered offline by tools/backdrop.c,
+  /* ---------------- sky and city: a panorama rendered offline by tools/city.c,
      with this scene's sun, wrapped round a dome ---------------- */
   const col = () => ({ value: new THREE.Color() });
   const U = { glow: col(), mist: col(), pano: { value: null }, hot: { value: 0 },
               stars: { value: 0 }, time: { value: 0 }, sun: { value: SUN } };
   const PANO = `uniform sampler2D pano;
-    vec3 backdrop(vec3 n){ return texture2D(pano, vec2(atan(n.x, -n.z)/6.2831853 + .5, pow(max(asin(clamp(n.y, -1., 1.))*57.29578 + 1., 0.)/91., 1./1.7))).rgb; }`;
+    vec3 backdrop(vec3 n){ return texture2D(pano, vec2(atan(n.x, -n.z)/6.2831853 + .5, clamp((asin(clamp(n.y, -1., 1.))*57.29578 + 10.)/52., .001, .999))).rgb; }`;
   const plain = new THREE.DataTexture(new Uint8Array([200, 205, 192, 255]), 1, 1);
   plain.colorSpace = THREE.SRGBColorSpace; plain.needsUpdate = true;
   const panos = [plain, plain];
   U.pano.value = plain;
 
-  const world = new THREE.Group();          // follows the robot; the mountains never arrive
+  const world = new THREE.Group();          // follows the robot; the city never arrives
   scene.add(world);
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(850, 64, 40),
@@ -85,11 +85,8 @@ function start() {
           vec3 n = normalize(d), c = backdrop(n);
           float s = max(dot(n, sun), 0.), az = atan(n.x, -n.z);
           c += hot * glow * 9. * smoothstep(.996, .999, s);            /* only for lighting the robot */
-          /* the valley mist is the one thing out there that moves */
-          float m = fbm(vec2(az*9. + time*.012, n.y*60.)) * fbm(vec2(az*4. - time*.007, 3.));
-          c = mix(c, backdrop(vec3(n.x, .012, n.z))*1.04, smoothstep(.10, .34, m) * smoothstep(.062, .012, n.y) * step(0., n.y) * smoothstep(3.14, 2.8, abs(az)) * .75);
           vec2 g = vec2(az, asin(n.y))*90.; float r = h21(floor(g));
-          c += stars * step(.985, r) * smoothstep(.16, .02, length(fract(g)-.5)) * smoothstep(.2, .5, n.y) * (r-.98)*30.;
+          c += .6 * stars * step(.985, r) * smoothstep(.16, .02, length(fract(g)-.5)) * smoothstep(.35, .6, n.y) * (r-.98)*30.;
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
           gl_FragColor.rgb += (h21(gl_FragCoord.xy + fract(time)*61.) - .5) * .014;      /* grain: no banding in the gradients */
@@ -116,19 +113,19 @@ function start() {
       c.beginPath(); c.arc(rnd() * n, rnd() * n, r, 0, 7); c.fill();
     }
   });
-  const SIZE = 1500, TILE = 1.6;
-  grit.repeat.set(SIZE / TILE, SIZE / TILE);
+  const DECK = window.course.deck, TILE = 1.6, DW = DECK.x1 - DECK.x0, DD = DECK.z1 - DECK.z0;
+  grit.repeat.set(DW / TILE, DD / TILE);
   /* the puddles are real mirrors: the scene is drawn once more from below */
   const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
   const mirrorCam = new THREE.PerspectiveCamera(), mirrorVP = new THREE.Matrix4();
   const groundMat = new THREE.MeshStandardMaterial({ color: "#59605f", map: grit, bumpMap: grit, bumpScale: 0.7, roughness: 1 });
   groundMat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { pano: U.pano, uMirror: { value: mirror.texture }, uMVP: { value: mirrorVP } });
+    Object.assign(sh.uniforms, {  uMirror: { value: mirror.texture }, uMVP: { value: mirrorVP } });
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 wp;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nwp = (modelMatrix * vec4(position, 1.)).xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 wp; uniform sampler2D uMirror; ${PANO} uniform mat4 uMVP; ${NOISE}
+      .replace("#include <common>", `#include <common>\nvarying vec3 wp; uniform sampler2D uMirror; uniform mat4 uMVP; ${NOISE}
         float wet(){ return smoothstep(.47, .60, fbm(wp.xz*vec2(.42, .75) + 3.7)); }`)
       .replace("#include <map_fragment>", `#include <map_fragment>
         float far = length(wp - cameraPosition), w = mix(wet(), .55, smoothstep(35., 150., far)); diffuseColor.rgb *= mix(1., .42, w) * (.8 + .4*fbm(wp.xz*.9));
@@ -144,10 +141,11 @@ function start() {
         vec3 seen = texture2D(uMirror, mp.xy/mp.w*.5 + .5 + ripple).rgb;
         float graze = pow(1. - clamp(-dir.y/dist, 0., 1.), 3.);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, seen, w*mix(.12, .86, graze));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, backdrop(normalize(vec3(dir.x, .008*dist, dir.z))), 1. - exp(-dist*dist/(170.*170.)));`);
+`);
   };
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), groundMat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(DW, DD), groundMat);
   ground.rotation.x = -Math.PI / 2;
+  ground.position.set((DECK.x0 + DECK.x1) / 2, 0, (DECK.z0 + DECK.z1) / 2);
   ground.receiveShadow = true;
   scene.add(ground);
 
@@ -319,11 +317,11 @@ function start() {
   const file = matchMedia("(pointer: fine)").matches && renderer.capabilities.maxTextureSize >= 8192 ? "" : "-small";
   let ready = false, hour = 0;
   function fetchPano(t, then) {
-    new THREE.TextureLoader().load(new URL(`../assets/scene/${t ? "dusk" : "dawn"}${file}.webp`, import.meta.url).href, x => {
+    new THREE.TextureLoader().load(new URL(`../assets/scene/city-${t ? "dusk" : "dawn"}${file}.webp`, import.meta.url).href, x => {
       x.colorSpace = THREE.SRGBColorSpace; x.wrapS = THREE.RepeatWrapping; x.generateMipmaps = false; x.minFilter = THREE.LinearFilter;
       renderer.initTexture(x); panos[t] = x;
       setTime(t); U.hot.value = 1; envScene.add(sky);
-      envs[t] = pmrem.fromScene(envScene, 0, 1, 900).texture;      // the mountains also light the robot
+      envs[t] = pmrem.fromScene(envScene, 0, 1, 900).texture;      // the sky also lights the robot
       U.hot.value = 0; world.add(sky); setTime(hour); then();
     }, undefined, then);
   }
@@ -354,6 +352,7 @@ function start() {
   }, true);
   const ply = std("#ffffff", 0.62, 0, { map: wood }), beamMat = std("#e4e7df", 0.5);
   for (const s of window.course.solids) {
+    if (s.kind === "wall") continue;                       // part of the roof, below
     const g = new THREE.Group(); g.position.set(s.x, 0, s.z); g.rotation.y = s.a; course3d.add(g);
     if (s.kind === "ramp") {
       const sh = new THREE.Shape(); sh.moveTo(-s.l / 2, 0); sh.lineTo(s.l / 2, 0); sh.lineTo(s.l / 2, s.h); sh.closePath();
@@ -383,7 +382,7 @@ function start() {
   });
   function poseCourse(p, dt) {
     const C = window.course;
-    if (!p.driving) { C.origin.x = p.home; C.origin.z = 0; }
+    C.origin.x = C.origin.z = 0;
     course3d.position.set(C.origin.x, 0, C.origin.z);
     course3d.visible = !!cam && cam.night > 0.5;
     if (!course3d.visible) return;
@@ -395,6 +394,78 @@ function start() {
       g.scale.setScalar(size); g.visible = size > 0.01;
     });
   }
+
+  /* ---------------- the roof ---------------- */
+  const roof = new THREE.Group(); scene.add(roof);
+  const concrete = tex(512, (c, n) => {
+    c.fillStyle = "#8f908b"; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 5200; i++) { const v = 95 + rnd() * 90 | 0; c.fillStyle = `rgba(${v},${v},${v - 5},${0.05 + rnd() * 0.16})`; const q = 1 + rnd() * rnd() * 26; c.fillRect(rnd() * n, rnd() * n, q, q * (0.4 + rnd())); }
+    for (let i = 0; i < 70; i++) { const x = rnd() * n, g = c.createLinearGradient(0, 0, 0, n * (0.3 + rnd() * 0.7)); g.addColorStop(0, "rgba(30,30,28,.28)"); g.addColorStop(1, "rgba(30,30,28,0)"); c.fillStyle = g; c.fillRect(x, 0, 1 + rnd() * 7, n); }
+    c.fillStyle = "rgba(20,20,20,.55)"; c.fillRect(0, 0, 3, n);                     // panel joint
+  }, true);
+  const wallMat = std("#a9aaa4", 0.92, 0, { map: concrete }), steel = std("#6b7275", 0.45, 0.6), dark = std("#23282a", 0.7);
+  const glow = new THREE.MeshBasicMaterial({ color: "#ffd9a0", toneMapped: false });
+  const slab = (l, h, w, m, x, y, z, across = 2.4) => {    // box whose texture keeps its scale
+    const g = new THREE.BoxGeometry(l, h, w), uv = g.attributes.uv, k = [w, w, l, l, l, l];
+    for (let i = 0; i < 24; i++) uv.setX(i, uv.getX(i) * k[i >> 2] / across);
+    return mesh(g, m, x, y, z, roof);
+  };
+  for (const s of window.course.solids) {
+    if (s.part === "parapet") {
+      slab(s.l, s.h, s.w, wallMat, s.x, s.h / 2, s.z);
+      slab(s.l + 0.12, 0.05, s.w + 0.12, steel, s.x, s.h + 0.025, s.z);                 // coping
+      const n = Math.round(Math.max(s.l, s.w) / 2), post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.4, 8), steel, n + 1), m = new THREE.Matrix4(), along = s.l > s.w;
+      for (let i = 0; i <= n; i++) { const o = (i / n - 0.5) * Math.max(s.l, s.w); post.setMatrixAt(i, m.makeTranslation(s.x + (along ? o : 0), s.h + 0.22, s.z + (along ? 0 : o))); }
+      roof.add(post);
+      const rail = mesh(new THREE.CylinderGeometry(0.024, 0.024, Math.max(s.l, s.w), 10), steel, s.x, s.h + 0.42, s.z, roof);
+      if (along) rail.rotation.z = Math.PI / 2; else rail.rotation.x = Math.PI / 2;
+    } else if (s.part === "stairs") {
+      slab(s.l, s.h, s.w, wallMat, s.x, s.h / 2, s.z); slab(s.l + 0.3, 0.14, s.w + 0.3, dark, s.x, s.h + 0.07, s.z);
+      const f = s.z + s.w / 2;
+      slab(1.05, 2.1, 0.06, std("#5c6a55", 0.6, 0.2), s.x - 1.1, 1.05, f + 0.01); slab(1.25, 2.2, 0.03, dark, s.x - 1.1, 1.1, f + 0.01);
+      slab(0.5, 0.09, 0.14, glow, s.x - 1.1, 2.42, f + 0.07);
+      slab(1.3, 0.7, 0.05, dark, s.x + 1.1, 1.9, f + 0.01); for (let i = 0; i < 6; i++) slab(1.24, 0.03, 0.09, steel, s.x + 1.1, 1.62 + i * 0.11, f + 0.02);
+      mesh(new THREE.CylinderGeometry(0.02, 0.03, 3.4, 8), steel, s.x + 1.9, s.h + 1.7, s.z - 1, roof);
+    } else if (s.part === "plant") {
+      slab(s.l, s.h - 0.25, s.w, std("#9ca3a3", 0.55, 0.35), s.x, s.h / 2 + 0.125, s.z);
+      for (const x of [-0.4, 0.4]) slab(0.12, 0.25, s.w * 0.9, dark, s.x + x * s.l, 0.125, s.z);
+      for (let i = 0; i < 9; i++) slab(s.l * 0.42, 0.035, 0.05, dark, s.x - s.l * 0.24, 0.55 + i * (s.h - 0.85) / 9, s.z + s.w / 2 + 0.02);
+      slab(s.l * 0.4, s.h - 0.7, 0.02, std("#8b9394", 0.5, 0.4), s.x + s.l * 0.25, s.h / 2 + 0.12, s.z + s.w / 2 + 0.01);
+      for (const x of [-0.25, 0.25]) { const c = mesh(new THREE.CylinderGeometry(s.w * 0.36, s.w * 0.36, 0.2, 32), dark, s.x + x * s.l, s.h + 0.1, s.z, roof); c.castShadow = false; }
+    }
+  }
+  /* lamp posts: lit at dusk */
+  const lampGlass = new THREE.MeshBasicMaterial({ color: "#ffd9a0", toneMapped: false }), lampLights = [];
+  window.course.lamps.forEach(([x, z], i) => {
+    mesh(new THREE.CylinderGeometry(0.05, 0.075, 4.4, 14), dark, x, 2.2, z, roof); slab(0.34, 0.24, 0.34, wallMat, x, 0.12, z);
+    slab(0.16, 0.07, 1.0, dark, x, 4.42, z + 0.4); slab(0.13, 0.02, 0.6, lampGlass, x, 4.375, z + 0.56);
+    if (i && i < 4) { const l = new THREE.PointLight("#ffb566", 0, 16, 1.6); l.position.set(x, 4.2, z + 0.56); roof.add(l); lampLights.push(l); }
+  });
+  /* painted bays along both long sides */
+  const white = new THREE.MeshStandardMaterial({ color: "#c9ccc3", roughness: 0.8, transparent: true, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
+  { const at = []; for (let x = -28; x <= 38; x += 2.75) { if (x < 1 || x > 9) at.push([x, -15.6]); at.push([x, 12.9]); }
+    const lines = new THREE.InstancedMesh(flat(0.1, 5), white, at.length), m = new THREE.Matrix4();
+    at.forEach(([x, z], i) => lines.setMatrixAt(i, m.makeTranslation(x, 0.0018, z))); lines.receiveShadow = true; roof.add(lines); }
+  /* one mesh per material: far fewer draws, and the mirror draws everything twice */
+  const byMat = new Map();
+  for (const o of [...roof.children]) if (o.isMesh && !o.isInstancedMesh) { o.updateMatrix(); byMat.set(o.material, [...(byMat.get(o.material) || []), o]); roof.remove(o); }
+  byMat.forEach((list, m) => {
+    const pos = [], nor = [], uv = [], idx = [];
+    for (const o of list) {
+      const g = o.geometry.clone().applyMatrix4(o.matrix), base = pos.length / 3;
+      for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v); for (const v of g.attributes.uv.array) uv.push(v);
+      for (const v of g.index.array) idx.push(v + base);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    mesh(g, m, 0, 0, 0, roof);
+  });
+  const lightRoof = () => {
+    const t = hour > 0.5 ? 1 : 0;
+    lampGlass.color.set(t ? "#ffe2b4" : "#8f9391"); glow.color.set(t ? "#ffd9a0" : "#c9c6b8");
+    for (const l of lampLights) l.intensity = 26 * t;
+  };
+  lightRoof();
 
   /* ---------------- pose ---------------- */
   const knee = (hx, hy, fore) => {                       // circle intersection, bent outwards
@@ -421,7 +492,6 @@ function start() {
     camX += (p.x - camX) * (1 - Math.exp(-dt * 3.2));
     camZ += (p.z - camZ) * (1 - Math.exp(-dt * 3.2));
     world.position.set(camX, 0, camZ);
-    ground.position.set(Math.round(camX / TILE) * TILE, 0, Math.round(camZ / TILE) * TILE);
     poseCourse(p, dt);
     const away = 1 - p.crane;
     rig.visible = p.crane > 0;
@@ -473,7 +543,7 @@ function start() {
   let arrive = calm ? 0 : 1;                               // opening move: the camera drifts in
   function aim(dt, time) {
     const w = wanted();
-    if (!cam || Math.abs(cam.night - w.night) > 0.5) { cam = { ...w }; setTime(hour = w.night); }   // a cut, not a move
+    if (!cam || Math.abs(cam.night - w.night) > 0.5) { cam = { ...w }; setTime(hour = w.night); lightRoof(); }   // a cut, not a move
     const k = calm ? 1 : 1 - Math.exp(-dt * 5);
     for (const q of KEYS) cam[q] += (w[q] - cam[q]) * k;
     const sway = calm ? 0 : 1, az = (cam.az + Math.sin(time * 0.17) * 1.6 * sway) * rad, el = (cam.el + Math.sin(time * 0.23) * 0.35 * sway) * rad;

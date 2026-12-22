@@ -40,6 +40,30 @@
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
+  /* The little robot on the bar: position is reading progress. It leans into
+     the acceleration and settles like the real one (a damped spring). */
+  var rider = document.querySelector(".rider"), nav = document.querySelector(".nav");
+  var lean = rider.querySelector(".rider-lean"), wheel = rider.querySelector(".rider-wheel");
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var rx = 0, rv = 0, tilt = 0, tiltV = 0, before = performance.now();
+  function ride(now) {
+    requestAnimationFrame(ride);
+    var dt = Math.min((now - before) / 1000, 0.04); before = now;
+    if (!header.classList.contains("is-shown") || !dt) return;
+    var room = nav.clientWidth - rider.clientWidth - 48;
+    var goal = 24 + room * Math.min(1, window.scrollY / (document.documentElement.scrollHeight - window.innerHeight));
+    var acc = 60 * (goal - rx) - 15 * rv;
+    if (still) { rx = goal; rv = acc = 0; }
+    rv += acc * dt; rx += rv * dt;
+    var want = Math.max(-28, Math.min(28, acc * 0.02));
+    tiltV += (160 * (want - tilt) - 14 * tiltV) * dt; tilt += tiltV * dt;
+    rider.style.transform = "translateX(" + rx.toFixed(2) + "px)";
+    lean.setAttribute("transform", "rotate(" + tilt.toFixed(2) + ")");
+    /* 26 of the 200 units across are one wheel radius */
+    wheel.setAttribute("transform", "rotate(" + (rx / (rider.clientWidth * 0.13) * 57.3 % 360).toFixed(1) + ")");
+  }
+  requestAnimationFrame(ride);
+
   /* ---------------------------------------------------------------
      Lazy clips.
 

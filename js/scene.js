@@ -21,7 +21,7 @@ const SHOTS = {
   legs:   { az: 58,  el: 2.0, d: 2.25, y: 0.42, fov: 32, sx: -0.22, sy: -0.02, night: 0, m: { d: 3.6, sx: 0, sy: 0.22 } },
   wheels: { az: 20,  el: 4.0, d: 1.55, y: 0.20, fov: 32, sx: 0.24, sy: -0.06, night: 0, m: { d: 2.6, sx: 0, sy: 0.24 } },
   brain:  { az: 38,  el: 34,  d: 2.3, y: 0.55, fov: 32, sx: -0.22, sy: 0.02, night: 0, m: { d: 3.6, sx: 0, sy: 0.22 } },
-  lab:    { az: 9,   el: 5.0, d: 6.2, y: 0.50, fov: 30, sx: 0.14, sy: 0.15, night: 0, m: { d: 9, sx: 0, sy: 0.27 } },
+  lab:    { az: 9,   el: 5.0, d: 6.2, y: 0.50, fov: 30, sx: 0, sy: -0.02, night: 0, m: { d: 7.2, sx: 0, sy: -0.02 } },
   end:    { az: -32, el: 2.6, d: 4.4, y: 0.46, fov: 30, sx: 0.22, sy: -0.12, night: 1, m: { d: 5.8, sx: 0, sy: -0.20 } }
 };
 

@@ -13,11 +13,10 @@ Deployed via GitHub Pages from `main`.
 ```
 index.html            — the whole site (single page)
 css/style.css         — all styling
-js/pendulum.js        — robot physics + state feedback (240 Hz), lab controls, trace
+js/pendulum.js        — robot physics + state feedback (240 Hz), shove/drop buttons, driving
 js/course.js          — obstacle course: layout and collision geometry
 js/scene.js           — the 3D scene: robot, ground, hills, sky, scroll-driven camera
-js/watering.js        — playground simulation: soil-moisture PID loop
-js/main.js            — header, nav toggle, footer year, lazy video loading
+js/main.js            — header and the robot riding on it, footer year, lazy video loading
 js/vendor/            — three.js (MIT)
 assets/img/           — photos & renders; biped-cutout.png is biped-cad.png without its background
 assets/poster/        — first frames for the videos; scene.jpg is a still of the 3D scene

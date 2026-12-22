@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Jon Tofant — Robots that refuse to fall over</title>
-  <meta name="description" content="Jon Tofant is a PhD researcher in Automation and Robotics at FERI, University of Maribor, combining reinforcement learning with classical control for wheeled-biped and legged robots. Interactive control-loop simulations, and video of the hardware. Push the robot.">
+  <meta name="description" content="Jon Tofant is a PhD researcher in Automation and Robotics at FERI, University of Maribor, combining reinforcement learning with classical control for wheeled-biped and legged robots. Video of the hardware, and a live simulation you can shove, drop and drive.">
   <meta name="author" content="Jon Tofant">
 
   <meta property="og:type" content="website">
@@ -26,15 +26,19 @@
 
 <header class="site-header">
   <nav class="nav" aria-label="Main">
+    <!-- rolls along the bar as you scroll (js/main.js) -->
+    <svg class="rider" viewBox="-100 -112 200 142" aria-hidden="true"><g class="rider-lean">
+      <path d="M-46-78-68-40 0 0 68-40 46-78"/><path class="rider-body" d="M-80-104H80V-92L64-88 54-66 28-52H-28L-54-66-64-88-80-92Z"/></g>
+      <g class="rider-wheel"><circle r="26"/><path d="M0-15V15M-13-7.5 13 7.5M-13 7.5 13-7.5"/></g>
+    </svg>
     <a class="nav-name" href="#top">Jon Tofant</a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
     <ul class="nav-links" id="nav-links">
-      <li><a href="#lab">Simulation</a></li>
       <li><a href="#robot">Robot</a></li>
       <li><a href="#research">Research</a></li>
       <li><a href="#sim2real">Sim to real</a></li>
       <li><a href="#walker">Walker</a></li>
-      <li><a href="#playground">Playground</a></li>
+      <li><a href="#earlier">Earlier work</a></li>
       <li><a href="#publications">Papers</a></li>
       <li><a href="#contact">Contact</a></li>
     </ul>
@@ -98,87 +102,17 @@
     <section class="shot shot-lab" id="lab" data-shot="lab">
       <h2>Now try to knock it over</h2>
       <div class="panel">
-        <div class="readout">
-          <canvas id="trace" aria-hidden="true"></canvas>
-          <dl>
-            <div class="k-th"><dt>pitch θ</dt><dd id="r-th">0.0°</dd></div>
-            <div class="k-u"><dt>force u</dt><dd id="r-u">0.0 N</dd></div>
-            <div><dt>position x</dt><dd id="r-x">0.00 m</dd></div>
-            <div><dt>falls</dt><dd id="r-falls">0</dd></div>
-            <div class="k-state"><dt>state</dt><dd id="r-state">balancing</dd></div>
-          </dl>
-        </div>
-        <div class="sliders">
-          <label><span>k₁ <em>position</em></span><input type="range" id="k1" min="-2" max="8" step="0.1" value="3.0"><output id="k1-out">3.0</output></label>
-          <label><span>k₂ <em>velocity</em></span><input type="range" id="k2" min="-2" max="12" step="0.1" value="6.0"><output id="k2-out">6.0</output></label>
-          <label><span>k₃ <em>body pitch</em></span><input type="range" id="k3" min="0" max="120" step="1" value="55"><output id="k3-out">55</output></label>
-          <label><span>k₄ <em>pitch rate</em></span><input type="range" id="k4" min="0" max="30" step="0.5" value="12"><output id="k4-out">12.0</output></label>
-        </div>
         <div class="buttons">
           <button class="btn btn-main" id="shove-left" type="button">← Shove</button>
           <button class="btn btn-main" id="shove-right" type="button">Shove →</button>
-          <button class="btn btn-main" id="drop" type="button">Drop it</button>
-          <button class="btn" id="pendulum-reset" type="button">Reset</button>
+          <button class="btn btn-main" id="drop" type="button">Lift and drop</button>
+          <button class="btn btn-main" id="cut" type="button">Cut the controller</button>
           <button class="btn" id="pendulum-pause" type="button" aria-pressed="false">Pause</button>
-          <label class="pick" for="preset">Preset
-            <select id="preset">
-              <option value="tuned">tuned</option>
-              <option value="floppy">floppy</option>
-              <option value="nervous">nervous</option>
-              <option value="doomed">doomed</option>
-              <option value="custom" hidden>custom</option>
-            </select>
-          </label>
-          <div class="modes" role="group" aria-label="Controller mode">
-            <button id="mode-linear" type="button" aria-pressed="true">Linear (LQR-style)</button>
-            <button id="mode-rl" type="button" aria-pressed="false">Nonlinear (RL-style)</button>
-          </div>
         </div>
+        <p>Right now it's <strong id="r-state">balancing</strong>. Falls so far: <strong id="r-falls">0</strong></p>
       </div>
     </section>
   </div>
-
-  <section class="band ink explainers" aria-label="How the simulation works">
-    <div class="wrap two">
-      <details>
-        <summary>Explain it like I'm five</summary>
-        <div>
-            <p>Balancing this robot is like balancing a broom standing up on your palm. You can't
-            hold the broom still — you have to keep <em>moving your hand</em> so it stays under
-            the broom. The robot does the same thing with its wheels, hundreds of times per second.</p>
-            <p>The four sliders are the robot's four little worries:</p>
-            <ul>
-              <li><strong>k₃</strong> — how hard it panics when it starts tipping. This is the big one.</li>
-              <li><strong>k₄</strong> — how much it notices the tipping getting <em>faster</em>. This stops it from wobbling forever.</li>
-              <li><strong>k₁</strong> — how much it wants to come back to its home spot.</li>
-              <li><strong>k₂</strong> — how much it dislikes going fast.</li>
-            </ul>
-            <p>Set k₃ to zero and it stops caring about falling. It falls. Try it — it's fine, it gets back up.</p>
-        </div>
-      </details>
-      <details>
-        <summary>The actual math</summary>
-        <div>
-            <p>Single inverted pendulum on a cart, integrated with semi-implicit Euler at 240&nbsp;Hz:</p>
-            <pre>θ̈ = [ g·sinθ − cosθ·(u + m·l·θ̇²·sinθ)/(M+m) ] / [ l·(4/3 − m·cos²θ/(M+m)) ]
-ẍ = (u + m·l·(θ̇²·sinθ − θ̈·cosθ))/(M+m)</pre>
-            <p>The controller is full-state feedback, <code>u = k₁x + k₂ẋ + k₃θ + k₄θ̇</code>,
-            saturated at ±25&nbsp;N — the structure an LQR design produces. Note the non-minimum-phase
-            behaviour: to drive the cart back to the origin, the controller must first steer it
-            <em>away</em> to lean the body toward home. In "RL-style" mode the same state vector is
-            fed through a saturating nonlinearity, <code>u = u<sub>max</sub>·tanh(·)</code> —
-            a hand-written stand-in that mimics the aggressive, saturation-riding character of
-            trained policies (it's not a live neural network; the real one is on the robot, and in
-            the talk below).</p>
-            <p>The legs are a second, vertical model: body and wheels as two masses joined by a
-            spring-damper. While the wheels are off the ground the wheel force is zero, so the
-            controller can do nothing but spin them until it lands. Two liberties: pitch and leg
-            compression are not coupled, and after a fall the simulated robot is simply rotated
-            back up. The real one stands up by itself.</p>
-        </div>
-      </details>
-    </div>
-  </section>
 
   <!-- ============================== THE ROBOT ============================== -->
   <section class="ink" id="evidence">
@@ -231,29 +165,33 @@
           damper with numbers I chose; the wheels are a policy that learned what to do about
           whatever the legs let through. Neither half needs a model of the other, and only one half
           needed a GPU.</p>
-          <p class="talk">The architecture, the reward design and everything that went wrong are in my
-          Retzhof 2026 talk: 39 slides with the video in place.<br>
-          <a class="btn btn-main" href="https://jontofant.github.io/policy-learning-talk/">Policy learning for complex maneuvers</a></p>
         </div>
-        <figure class="clip ">
-        <video data-src="assets/video/compliance-breakdown.mp4" poster="assets/poster/compliance-breakdown.jpg" width="1920" height="1080" muted loop playsinline preload="none"
-               aria-label="Animation splitting the robot into the platform, the leg stiffness and damping, and the learned wheel currents"></video>
-        <figcaption>The three pieces: platform, leg stiffness and damping, learned wheel currents</figcaption>
-      </figure>
+        <a class="talk" href="https://jontofant.github.io/policy-learning-talk/">
+          <img src="assets/poster/self-righting.jpg" width="1280" height="720" alt="" loading="lazy">
+          <span class="talk-text">
+            <span>Presentation, Retzhof 2026</span>
+            <strong>Policy learning for complex maneuvers</strong>
+            <span class="btn btn-main">Open the slides</span>
+          </span>
+        </a>
       </div>
+    </div>
+  </section>
 
-      <figure class="anatomy">
+  <section class="band pale" id="anatomy">
+    <div class="wrap">
+      <h2>What it's made of</h2>
+      <div class="anatomy">
         <img src="assets/img/biped-cutout.png" width="934" height="675" loading="lazy" alt="CAD render of the wheeled biped with its cover removed, showing the leg motors, electronics and battery">
         <dl class="specs">
-          <div><dt>Leg actuators</dt><dd>CyberGear geared BLDC, MIT mode</dd></div>
-          <div><dt>Wheels</dt><dd>DDSM115 direct-drive hub motors</dd></div>
-          <div><dt>IMU</dt><dd>BNO086, onboard sensor fusion</dd></div>
-          <div><dt>Compute</dt><dd>STM32F446RE, classical loops and policy</dd></div>
-          <div><dt>Policy</dt><dd>13 observations → 2 currents, 5&nbsp;186 parameters, 66.7&nbsp;Hz</dd></div>
-          <div><dt>Training</dt><dd>Isaac Lab, PPO, thousands of parallel environments</dd></div>
-          <div><dt>Legs</dt><dd>Hand-tuned impedance, fixed stance</dd></div>
+          <div><dt>Legs</dt><dd>Four CyberGear geared BLDC drives in MIT mode, hand-tuned impedance, fixed stance</dd></div>
+          <div><dt>Wheels</dt><dd>Two DDSM115 direct-drive hub motors</dd></div>
+          <div><dt>Brain</dt><dd>One STM32F446RE running the classical loops and the policy</dd></div>
+          <div><dt>Balance sensor</dt><dd>BNO086 IMU with onboard sensor fusion</dd></div>
+          <div><dt>Policy</dt><dd>13 observations to 2 wheel currents, 5&nbsp;186 parameters, 66.7&nbsp;Hz</dd></div>
+          <div><dt>Training</dt><dd>PPO in Isaac Lab, thousands of parallel environments</dd></div>
         </dl>
-      </figure>
+      </div>
     </div>
   </section>
 
@@ -367,32 +305,26 @@
         </div>
       </div>
 
-      <div class="intro results-intro">
-        <h2>Change one thing at a time, twice</h2>
-        <p>Three policies, each differing from the previous one in a single respect, tested on the
-        real robot rather than in the simulator that trained them. The figure is RMS pitch on
-        hardware, and the lean is drawn at its true angle.</p>
+      <div class="result">
+        <div>
+          <h2>One change decided it</h2>
+          <p>Two policies with the same network of 5&nbsp;186 parameters, tested on the real robot
+          rather than in the simulator that trained them. One learned on a single best guess of the
+          actuators, the other on a randomized range around the measured ones.</p>
+          <p>The first never started on hardware: its fall detector inhibited actuation before the
+          first stage. Randomizing <em>around</em> the measured actuators is what transfers.</p>
+        </div>
+        <div class="tilts">
+          <figure>
+            <svg viewBox="0 0 300 230" aria-hidden="true"><path class="floor" d="M10 200H290"/><use href="#bot" transform="translate(130 174) rotate(45)"/></svg>
+            <figcaption><strong>Did not start</strong><span>Trained on one best guess</span></figcaption>
+          </figure>
+          <figure>
+            <svg viewBox="0 0 300 230" aria-hidden="true"><path class="floor" d="M10 200H290"/><path class="fan" d="M150 174L134.9 2.7A172 172 0 0 1 165.1 2.7Z"/><use href="#bot" transform="translate(150 174) rotate(5.04)"/></svg>
+            <figcaption><strong>5.04°</strong><span>Trained on a range. RMS pitch on hardware, drawn at its true angle.</span></figcaption>
+          </figure>
+        </div>
       </div>
-      <div class="tilts">
-        <figure>
-          <svg viewBox="0 0 300 230" aria-hidden="true"><path class="floor" d="M10 200H290"/><use href="#bot" transform="translate(130 174) rotate(45)"/></svg>
-          <figcaption><strong>Did not start</strong><span>A. MLP, 5&nbsp;186 params, point-estimate actuators</span></figcaption>
-        </figure>
-        <figure>
-          <svg viewBox="0 0 300 230" aria-hidden="true"><path class="floor" d="M10 200H290"/><path class="fan" d="M150 174L134.9 2.7A172 172 0 0 1 165.1 2.7Z"/><use href="#bot" transform="translate(150 174) rotate(5.04)"/></svg>
-          <figcaption><strong>5.04°</strong><span>B. MLP, 5&nbsp;186 params, range-randomized actuators</span></figcaption>
-        </figure>
-        <figure>
-          <svg viewBox="0 0 300 230" aria-hidden="true"><path class="floor" d="M10 200H290"/><path class="fan" d="M150 174L142.7 2.2A172 172 0 0 1 157.3 2.2Z"/><use href="#bot" transform="translate(150 174) rotate(2.42)"/></svg>
-          <figcaption><strong>2.42°</strong><span>C. GRU, 23&nbsp;618 params, range-randomized actuators</span></figcaption>
-        </figure>
-      </div>
-      <p class="fine">
-        A vs B isolates actuator randomization; B vs C isolates the recurrent policy. The policy
-        trained against a single best-guess actuator model never started on hardware at all: its
-        fall detector inhibited actuation before the first stage. Randomizing <em>around</em> the
-        measured actuators is what transfers.
-      </p>
     </div>
   </section>
 
@@ -426,74 +358,11 @@
         </div>
         <div>
           <p>The upright gait comes from an older reward function and scores 46.53. Two policies
-          trained on the newer reward beat it, and they get there by crouching. The better network
-          did not learn to stand up straighter; it got better at finding the crouch.</p>
+          trained on the newer reward beat it, and they get there by crouching. The higher score
+          did not come from standing up straighter; it came from getting better at the crouch.</p>
           <p>Nothing in that reward ever said standing up was the point, so nothing made it worth
           doing. You specify; it negotiates. Every reward term is a loophole until proven otherwise,
           and the policy that looks right to you may be the one your own metric ranks last.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================== PLAYGROUND ============================== -->
-  <section class="band pale" id="playground">
-    <div class="wrap">
-      <div class="intro">
-        <h2>PID for plants</h2>
-        <p>Control theory isn't only for robots. One of my first projects, years ago, was an MQTT
-        plant monitor, so here is a plant with a proper PID controller on its watering pump.
-        The sun rises and sets, the soil dries out, and the controller tries to hold the moisture
-        you ask for. Tune it badly and you can drown the poor thing.</p>
-      </div>
-      <div class="sim">
-        <canvas id="watering-canvas" aria-label="Interactive simulation of a plant whose watering pump is driven by a PID controller."></canvas>
-        <div class="sim-side">
-          <div class="sliders">
-            <label>
-              <span>setpoint <em>target moisture</em></span>
-              <input type="range" id="wsp" min="20" max="80" step="1" value="55">
-              <output id="wsp-out">55%</output>
-            </label>
-            <label>
-              <span>K<sub>p</sub> <em>proportional</em></span>
-              <input type="range" id="wkp" min="0" max="0.30" step="0.005" value="0.06">
-              <output id="wkp-out">0.060</output>
-            </label>
-            <label>
-              <span>K<sub>i</sub> <em>integral</em></span>
-              <input type="range" id="wki" min="0" max="0.05" step="0.001" value="0.010">
-              <output id="wki-out">0.010</output>
-            </label>
-            <label>
-              <span>K<sub>d</sub> <em>derivative</em></span>
-              <input type="range" id="wkd" min="0" max="0.5" step="0.01" value="0.10">
-              <output id="wkd-out">0.10</output>
-            </label>
-          </div>
-          <div class="buttons">
-            <button class="btn btn-main" id="heatwave" type="button">Heat wave</button>
-            <button class="btn btn-main" id="rain" type="button">Sudden rain</button>
-            <button class="btn" id="watering-reset" type="button">Reset</button>
-            <button class="btn" id="watering-pause" type="button" aria-pressed="false">Pause</button>
-          </div>
-          <details>
-            <summary>Explain it like I'm five</summary>
-            <div>
-            <p>The pump has three feelings about the thirsty plant:</p>
-            <ul>
-              <li><strong>K<sub>p</sub></strong> — "the thirstier the plant, the harder I pump, <em>right now</em>."</li>
-              <li><strong>K<sub>i</sub></strong> — "if the plant has been a <em>little</em> thirsty for a <em>long</em> time,
-              I get more and more impatient until it's fixed." Without this, the plant stays
-              forever slightly thirstier than you asked.</li>
-              <li><strong>K<sub>d</sub></strong> — "whoa, the soil is getting wet <em>fast</em> — I should ease off
-              before I overshoot." The calm one.</li>
-            </ul>
-            <p>Crank K<sub>i</sub> way up and watch the pump get so impatient it floods the pot,
-            then sulks, then floods it again. That's called integral windup, and real engineers
-            fight it every day.</p>
-            </div>
-          </details>
         </div>
       </div>
     </div>
@@ -559,7 +428,7 @@
     <div class="finale-text">
       <h2>It's still standing</h2>
       <p class="tally">While you were reading, it balanced for <b id="s-time">0 s</b>, took
-        <b id="s-shoves">0</b> shoves and fell <b id="s-falls">0</b> times.</p>
+        <b id="s-shoves">0 shoves</b> and fell <b id="s-falls">0 times</b>.</p>
       <p>I'm a junior researcher (mladi raziskovalec) at the Faculty of Electrical Engineering and
         Computer Science, University of Maribor. Happy to talk about hybrid control, wheeled
         bipeds, reward design, or why your robot keeps falling over.</p>
@@ -567,8 +436,23 @@
         <a class="btn btn-main" href="mailto:jon.tofant@um.si">jon.tofant@um.si</a>
         <a class="btn" href="https://github.com/JonTofant">github.com/JonTofant</a>
       </p>
+      <div class="invite">
+        <button class="btn btn-main" id="drive" type="button">Drive the robot</button>
+        <p>There's an obstacle course out there. It can even jump, which the real one hasn't learned.</p>
+      </div>
     </div>
-    <footer>© <span id="year">2026</span> Jon Tofant. Hand-written HTML, CSS and JS, and yes, the physics is real.</footer>
+    <div class="hud" tabindex="-1" role="group" aria-label="Driving the robot">
+      <p class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive</span> <span><kbd>Space</kbd> hold to crouch, release to jump</span> <span><kbd>R</kbd> restart</span></p>
+      <dl>
+        <div><dt>pulleys</dt><dd id="d-got">0 / 8</dd></div>
+        <div><dt>time</dt><dd id="d-time">0.0 s</dd></div>
+        <div><dt>speed</dt><dd id="d-speed">0.0 m/s</dd></div>
+        <div><dt>last airtime</dt><dd id="d-air">0.00 s</dd></div>
+        <div class="k-state"><dt>state</dt><dd id="d-state">balancing</dd></div>
+      </dl>
+      <button class="btn" id="drive-stop" type="button">Stop (Esc)</button>
+    </div>
+    <footer>© <span id="year">2026</span> Jon Tofant. The physics here is a simplified version of what the robots are trained on.</footer>
   </section>
 
 </main>
@@ -580,9 +464,9 @@
   <circle r="26" fill="currentColor"/><circle r="9" class="hub"/><circle cx="68" cy="-40" r="8" class="hub"/>
 </g></defs></svg>
 
+<script src="js/course.js"></script>
 <script src="js/pendulum.js"></script>
-<script src="js/watering.js"></script>
 <script src="js/main.js"></script>
-<script type="module" src="js/scene.js"></script>
+<script type="module" src="js/scene.js" onerror="document.documentElement.classList.add('no-webgl')"></script>
 </body>
 </html>

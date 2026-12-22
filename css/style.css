@@ -71,6 +71,9 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .shot-open h1 { max-width: 11em; }
 .lede { margin-top: 1.4em; max-width: 34em; font-size: clamp(1.05rem, 1.35vw, 1.3rem); line-height: 1.5; font-weight: 480; }
 .who { margin-bottom: 1.2em; max-width: 44em; font-size: 1rem; font-weight: 480; }
+.shot-open { position: relative; }
+.shot-open::before { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 75% at 12% 22%, rgb(232 230 214 / .55), rgb(232 230 214 / .34) 45%, transparent 75%); pointer-events: none; }
+.shot-open > * { position: relative; }
 .hint { max-width: 32em; padding: 16px 24px; border-radius: 22px; background: var(--ink); color: var(--on-ink); font-size: 1rem; line-height: 1.45; }
 .hint strong { color: var(--yellow); font-weight: 600; }
 .note { width: min(100%, 33rem); padding: clamp(26px, 2.8vw, 44px); border-radius: var(--round); background: var(--ink); color: var(--on-ink); font-size: 1.125rem; line-height: 1.5; }

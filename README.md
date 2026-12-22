@@ -17,7 +17,7 @@ js/pendulum.js        — robot physics + state feedback (240 Hz), shove/drop bu
 js/course.js          — obstacle course: layout and collision geometry
 js/scene.js           — the 3D scene: robot, ground, sky dome, scroll-driven camera
 js/main.js            — header and the robot riding on it, footer year, lazy video loading
-tools/backdrop.c      — renders the mountain panoramas in assets/scene/
+tools/city.c          — renders the city panoramas in assets/scene/
 js/vendor/            — three.js (MIT)
 assets/img/           — photos & renders; biped-cutout.png is biped-cad.png without its background
 assets/poster/        — first frames for the videos; scene.jpg is a still of the 3D scene, shown only without WebGL
@@ -38,11 +38,12 @@ rendering stops while neither is on screen.
 - **Camera.** Each element with `data-shot="name"` is a framing in `SHOTS`
   (azimuth, elevation, distance, screen position). Scrolling interpolates
   between neighbours. `m` holds the overrides for phones.
-- **Backdrop.** The mountains, forest, mist and clouds are rendered offline by
-  `tools/backdrop.c` (terrain erosion, volumetric clouds) and wrapped round a sky
+- **Backdrop.** The city, haze and clouds are ray traced offline by
+  `tools/city.c` (procedural buildings, volumetric clouds) and wrapped round a sky
   dome. Build and run lines are at the top of that file; convert its output with
-  Pillow or `cwebp` at quality 93 (4096 px wide for `-small`). The
-  sun directions there and in `scene.js` must match.
+  Pillow or `cwebp` at quality 90 (4096 px wide for `-small`). The
+  sun directions there and in `scene.js` must match. The rooftop itself (parapets,
+  stairhouse, plant, lamps) is real geometry, laid out in `course.js`.
 - **Driving.** Velocity control: see `plan()` in `pendulum.js`. The "Drive the robot" button in `.finale` appears only with a mouse
   and keyboard. Speed, turning and jump settings are at the top of `pendulum.js`;
   obstacles, spools and pulleys are plain lists in `course.js`.

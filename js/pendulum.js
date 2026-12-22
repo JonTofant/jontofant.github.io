@@ -200,6 +200,9 @@
       if (into > 0) clearPlan(s.v);                 // no leaning into a wall
     });
 
+    var D = C.deck;                                 // whatever happens, stay on the roof
+    pos.x = Math.max(D.x0 + 0.5, Math.min(D.x1 - 0.5, pos.x)); pos.z = Math.max(D.z0 + 0.5, Math.min(D.z1 - 0.5, pos.z));
+
     /* loose spools */
     C.spools.forEach(function (p) {
       if (yw > 0.09) return;
@@ -327,6 +330,7 @@
   /* ---------------- driving ---------------- */
   function drive(on) {
     reset();
+    home = 0;                                       // the course is laid out from here
     driving = on;
     keys.fwd = keys.turn = 0; keys.jump = false;
     if (paused) $("pendulum-pause").click();

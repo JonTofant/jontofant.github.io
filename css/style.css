@@ -59,7 +59,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
 /* ---------------- the 3D stage ---------------- */
 #stage { position: fixed; inset: 0; height: 100lvh; z-index: -1; background: linear-gradient(#c4d2ca, #dcdcc8 32%, #d3cbb2 58%, #b9ad95 62%, #a39a86); }
-.no-webgl #stage { background: url(../assets/poster/scene.jpg) 50% / cover; }
+.no-webgl #stage { background: #cfd0be url(../assets/poster/scene.jpg) 50% / cover; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.4s ease-out; }
 #stage.live canvas { opacity: 1; }
 .ring { position: fixed; z-index: 5; width: 120px; height: 120px; margin: -60px; border: 3px solid var(--yellow); border-radius: 50%; pointer-events: none; animation: ring .5s ease-out both; }
@@ -186,6 +186,9 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
 /* ---------------- finale ---------------- */
 .finale { position: relative; min-height: 130vh; min-height: 130svh; display: flex; flex-direction: column; justify-content: space-between; gap: 64px; padding: 16vh var(--gutter) 24px; color: #fff; }
+.finale::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, rgb(20 10 18 / .62), rgb(20 10 18 / .38) 38%, transparent 66%); transition: opacity .5s; pointer-events: none; }
+.driving .finale::before { opacity: 0; }
+.finale > * { position: relative; }
 .finale-text { max-width: 40rem; font-size: 1.125rem; }
 .finale h2 { font-size: clamp(2.7rem, 6.4vw, 6.6rem); }
 .finale .tally { margin-block: 1.2em; font-size: clamp(1.2rem, 1.7vw, 1.6rem); line-height: 1.4; }
@@ -232,6 +235,7 @@ kbd { display: inline-block; min-width: 26px; margin-right: 4px; padding: 2px 7p
   .shot-open { align-items: flex-start; padding-top: 36px; padding-bottom: 20px; }
   .note { font-size: 1rem; }
   .shot-lab { padding-block: 112px calc(var(--round) + 20px); }
+  .finale::before { background: linear-gradient(rgb(20 10 18 / .62), rgb(20 10 18 / .5) 62%, transparent); }
   .panel { padding: 14px; border-radius: 28px; }
   .tilts { gap: 14px; }
   .tilts span { font-size: 14px; line-height: 1.4; }

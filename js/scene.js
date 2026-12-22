@@ -2,7 +2,7 @@
    The 3D scene behind the opening and the closing of the page.
 
    Everything is generated here: the robot (proportions taken from the
-   CAD render), the wet asphalt, the hills, the sky. Motion comes from
+   CAD render), the wet asphalt, the sky dome. Motion comes from
    window.robot (js/pendulum.js). The camera is driven by scroll: each
    element with data-shot is one framing in SHOTS, and the camera
    interpolates between the two nearest ones.
@@ -26,13 +26,11 @@ const SHOTS = {
 };
 
 const DAWN = {
-  top: "#4f7f97", mid: "#b9cdc9", low: "#fbdcae", glow: "#fff0cf",
-  near: "#1c3532", far: "#a3b8b1", mist: "#ecd9ba",
+  glow: "#fff0cf", mist: "#ecd9ba",
   sun: "#ffd9a0", sunI: 5.2, fill: "#a9c6d6", fillI: 0.75, env: 0.85, stars: 0, at: [-0.44, 0.185, -0.9]
 };
 const NIGHT = {
-  top: "#050c14", mid: "#10283a", low: "#4f3f4c", glow: "#b9603c",
-  near: "#040b0c", far: "#1d3441", mist: "#2c3c49",
+  glow: "#b9603c", mist: "#2c3c49",
   sun: "#ff9560", sunI: 3.2, fill: "#a4b6c6", fillI: 0.8, env: 0.9, stars: 1, at: [0.62, 0.115, -0.8]
 };
 
@@ -63,89 +61,42 @@ function start() {
       return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
     float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++){ s += a*vn(p); p = p*2.03 + 17.1; a *= .5; } return s; }`;
 
-  /* ---------------- sky ---------------- */
+  /* ---------------- sky and mountains: a panorama rendered offline by tools/backdrop.c,
+     with this scene's sun, wrapped round a dome ---------------- */
   const col = () => ({ value: new THREE.Color() });
-  const U = { top: col(), mid: col(), low: col(), glow: col(), near: col(), far: col(), mist: col(),
+  const U = { glow: col(), mist: col(), pano: { value: null }, hot: { value: 0 },
               stars: { value: 0 }, time: { value: 0 }, sun: { value: SUN } };
+  const PANO = `uniform sampler2D pano;
+    vec3 backdrop(vec3 n){ return texture2D(pano, vec2(atan(n.x, -n.z)/6.2831853 + .5, pow(max(asin(clamp(n.y, -1., 1.))*57.29578 + 1., 0.)/91., 1./1.7))).rgb; }`;
+  const plain = new THREE.DataTexture(new Uint8Array([200, 205, 192, 255]), 1, 1);
+  plain.colorSpace = THREE.SRGBColorSpace; plain.needsUpdate = true;
+  const panos = [plain, plain];
+  U.pano.value = plain;
 
-  const world = new THREE.Group();          // follows the robot; hills never arrive
+  const world = new THREE.Group();          // follows the robot; the mountains never arrive
   scene.add(world);
-
   const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(700, 48, 32),
+    new THREE.SphereGeometry(850, 64, 40),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, uniforms: U,
       vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-      fragmentShader: `varying vec3 d; uniform vec3 top, mid, low, glow, sun; uniform float stars, time; ${NOISE}
+      fragmentShader: `varying vec3 d; uniform vec3 glow, mist, sun; uniform float stars, time, hot; ${PANO} ${NOISE}
         void main(){
-          vec3 n = normalize(d); float y = max(n.y, 0.);
-          vec3 c = mix(low, mid, smoothstep(.0, .17, y));
-          c = mix(c, top, smoothstep(.10, .62, y));
-          float s = max(dot(n, sun), 0.);
-          c = mix(c, glow, .85*pow(s, 26.) );
-          c += glow * (.10*pow(s, 9.) + 1.6*smoothstep(.99968, .99984, s));
-          /* long thin cloud bands, lit from below */
-          vec2 p = vec2(atan(n.x, -n.z)*2.2, 1.) * vec2(1., 0.) + vec2(time*.0015, pow(y, .7)*13.);
-          float cl = smoothstep(.50, .82, fbm(p*vec2(1.1, 1.) + fbm(p)*.8)) * smoothstep(.05, .13, y) * smoothstep(.62, .2, y) * smoothstep(3.14, 2.5, abs(atan(n.x, -n.z)));
-          c = mix(c, mix(low, glow, .5), cl*(.30 + .35*pow(s, 2.)));
-          vec2 g = vec2(atan(n.x, -n.z), asin(n.y))*90.; float r = h21(floor(g));
-          c += stars * step(.985, r) * smoothstep(.22, .02, length(fract(g)-.5)) * smoothstep(.12, .4, y) * (r-.98)*48.;
+          vec3 n = normalize(d), c = backdrop(n);
+          float s = max(dot(n, sun), 0.), az = atan(n.x, -n.z);
+          c += hot * glow * 9. * smoothstep(.996, .999, s);            /* only for lighting the robot */
+          /* the valley mist is the one thing out there that moves */
+          float m = fbm(vec2(az*9. + time*.012, n.y*60.)) * fbm(vec2(az*4. - time*.007, 3.));
+          c = mix(c, backdrop(vec3(n.x, .012, n.z))*1.04, smoothstep(.10, .34, m) * smoothstep(.062, .012, n.y) * step(0., n.y) * smoothstep(3.14, 2.8, abs(az)) * .75);
+          vec2 g = vec2(az, asin(n.y))*90.; float r = h21(floor(g));
+          c += stars * step(.985, r) * smoothstep(.16, .02, length(fract(g)-.5)) * smoothstep(.2, .5, n.y) * (r-.98)*30.;
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
+          gl_FragColor.rgb += (h21(gl_FragCoord.xy + fract(time)*61.) - .5) * .014;      /* grain: no banding in the gradients */
         }`
     }));
   sky.renderOrder = -10;
   world.add(sky);
-
-  /* ---------------- hills: strips, nearest darkest ---------------- */
-  const wave = (x, a) => a.reduce((s, [f, h, p]) => s + Math.sin(x * f + p) * h, 0);
-  const HILLS = [
-    { r: 420, h: 62, w: [[2.1, 14, 1.0], [5.3, 8, 2.2], [11, 3, 0.4]], k: 1.00, tree: 0.5 },
-    { r: 330, h: 40, w: [[3.0, 11, 4.1], [7.7, 5, 0.3], [17, 1.8, 2]], k: 0.78, tree: 0.7 },
-    { r: 240, h: 22, w: [[3.7, 8, 2.4], [9.1, 3.4, 1.2], [23, 1.0, 0]], k: 0.54, tree: 1.0 },
-    { r: 150, h: 9.5, w: [[4.9, 4, 5.4], [13, 1.4, 2.0]], k: 0.36, tree: 1.5 },
-    { r: 80, h: 2.3, w: [[7, 0.9, 0.6], [21, 0.35, 1.4]], k: 0.16, tree: 0.9 }
-  ];
-  HILLS.forEach((L, i) => {
-    const n = 7200, pos = new Float32Array((n + 1) * 6), uv = new Float32Array((n + 1) * 4), idx = [];
-    let tree = 0, cover = 0;
-    for (let j = 0; j <= n; j++) {
-      const a = (j / n - 0.5) * Math.PI * 2;
-      const meet = Math.min(1, (Math.PI - Math.abs(a)) / 0.5);   // both ends level out behind the start
-      /* conifers: spiky, clustered in woods, gone on the meadows */
-      if (j % 90 === 0) cover = rnd();
-      if (j % 6 === 0) tree = (0.25 + rnd() * rnd() * 0.75) * (cover > 0.4 ? 1 : 0.06);
-      const spike = tree * [0.35, 0.5, 0.78, 1, 0.74, 0.48][j % 6] * L.tree * (1.2 + L.r / 200);
-      const y = Math.max(0.5, L.h + wave(a, L.w) * meet * meet * (3 - 2 * meet)) + spike;
-      const X = Math.sin(a) * L.r, Z = -Math.cos(a) * L.r;
-      pos.set([X, -3, Z, X, y, Z], j * 6);
-      uv.set([a * L.r / 60, 0, a * L.r / 60, y / L.h], j * 4);
-      if (j < n) { const b = j * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
-      uniforms: { ...U, k: { value: L.k } },
-      vertexShader: `varying vec2 t; varying vec3 d; void main(){ t = uv; d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-      fragmentShader: `varying vec2 t; varying vec3 d; uniform vec3 near, far, mist, low, glow, sun; uniform float k, time; ${NOISE}
-        void main(){
-          float s = pow(max(dot(normalize(d), sun), 0.), 10.);
-          vec3 c = mix(near, far, k);
-          c *= .86 + .28*fbm(t*vec2(7., 9.));
-          c = mix(c, mix(low, glow, .3), s*(.18 + .42*k));
-          float roll = fbm(vec2(t.x*1.3 + time*.006, t.y*1.5));
-          float m = smoothstep(.95, .0, t.y + (roll-.5)*.7);
-          c = mix(c, mix(mist, glow, s*.6), m*(.35 + .6*k));
-          gl_FragColor = vec4(c, 1.);
-          #include <colorspace_fragment>
-        }`
-    }));
-    m.renderOrder = -9 + i;
-    world.add(m);
-  });
 
   /* ---------------- ground: damp asphalt ---------------- */
   const tex = (size, paint, srgb) => {
@@ -165,22 +116,22 @@ function start() {
       c.beginPath(); c.arc(rnd() * n, rnd() * n, r, 0, 7); c.fill();
     }
   });
-  const SIZE = 400, TILE = 1.6;
+  const SIZE = 1500, TILE = 1.6;
   grit.repeat.set(SIZE / TILE, SIZE / TILE);
   /* the puddles are real mirrors: the scene is drawn once more from below */
   const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 });
   const mirrorCam = new THREE.PerspectiveCamera(), mirrorVP = new THREE.Matrix4();
   const groundMat = new THREE.MeshStandardMaterial({ color: "#59605f", map: grit, bumpMap: grit, bumpScale: 0.7, roughness: 1 });
   groundMat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uMist: U.mist, uLow: U.low, uGlow: U.glow, uSun: U.sun, uMirror: { value: mirror.texture }, uMVP: { value: mirrorVP } });
+    Object.assign(sh.uniforms, { pano: U.pano, uMirror: { value: mirror.texture }, uMVP: { value: mirrorVP } });
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 wp;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nwp = (modelMatrix * vec4(position, 1.)).xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 wp; uniform vec3 uMist, uLow, uGlow, uSun; uniform sampler2D uMirror; uniform mat4 uMVP; ${NOISE}
+      .replace("#include <common>", `#include <common>\nvarying vec3 wp; uniform sampler2D uMirror; ${PANO} uniform mat4 uMVP; ${NOISE}
         float wet(){ return smoothstep(.47, .60, fbm(wp.xz*vec2(.42, .75) + 3.7)); }`)
       .replace("#include <map_fragment>", `#include <map_fragment>
-        float w = wet(); diffuseColor.rgb *= mix(1., .42, w) * (.8 + .4*fbm(wp.xz*.9));
+        float far = length(wp - cameraPosition), w = mix(wet(), .55, smoothstep(35., 150., far)); diffuseColor.rgb *= mix(1., .42, w) * (.8 + .4*fbm(wp.xz*.9));
         /* the seam between two pours, like the yard it was filmed in */
         float seam = abs(wp.z + 1.9 + wp.x*.22 + .05*vn(wp.xz*4.));
         diffuseColor.rgb *= mix(.35, 1., smoothstep(.02, .06, seam));`)
@@ -188,13 +139,12 @@ function start() {
       .replace("#include <normal_fragment_maps>", "vec3 flatN = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, flatN, w*.93));")
       .replace("#include <tonemapping_fragment>", `#include <tonemapping_fragment>
         vec3 dir = wp - cameraPosition; float dist = length(dir);
-        float s = pow(max(dot(normalize(dir), uSun), 0.), 10.);
         vec4 mp = uMVP * vec4(wp, 1.);
         vec2 ripple = (vec2(vn(wp.xz*vec2(7., 22.)), vn(wp.zx*vec2(22., 7.) + 9.)) - .5) * .007;
         vec3 seen = texture2D(uMirror, mp.xy/mp.w*.5 + .5 + ripple).rgb;
         float graze = pow(1. - clamp(-dir.y/dist, 0., 1.), 3.);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, seen, w*mix(.12, .86, graze));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uMist, uGlow, s*.6), smoothstep(7., 75., dist)*.97);`);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, backdrop(normalize(vec3(dir.x, .008*dist, dir.z))), 1. - exp(-dist*dist/(170.*170.)));`);
   };
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), groundMat);
   ground.rotation.x = -Math.PI / 2;
@@ -290,7 +240,7 @@ function start() {
 
   /* legs: a five-bar per side, two driven links meeting at the wheel */
   const upperGeo = linkGeo(UP, 0.062, 0.05, 0.026), lowerGeo = linkGeo(LOW, 0.05, 0.058, 0.026);
-  const legs = [], wheels = [];
+  const legs = [], wheels = [], hubs = [];
   const lathe = [[0.052, -0.05], [0.112, -0.05], [0.128, -0.046], [0.136, -0.03], [0.1385, 0], [0.136, 0.03], [0.128, 0.046], [0.112, 0.05], [0.052, 0.05]].map(p => new THREE.Vector2(...p));
   const tyreGeo = new THREE.LatheGeometry(lathe, 96).rotateX(Math.PI / 2);
   for (const side of [-1, 1]) {
@@ -305,7 +255,7 @@ function start() {
       mesh(disc(0.044, 0.02), fore > 0 ? M.yellow : M.motor, 0, 0, side * (SIDE + 0.047), knee);
       mesh(disc(0.02, 0.026, 24), M.motor, 0, 0, side * (SIDE + (fore > 0 ? 0.083 : 0.11)), knee);
       mesh(disc(0.009, 0.034, 6), M.steel, 0, 0, side * (SIDE + (fore > 0 ? 0.083 : 0.11)), knee);
-      legs.push({ fore, upper, lower, knee });
+      legs.push({ side, fore, upper, lower, knee });
     }
     const w = new THREE.Group(); w.position.z = side * (SIDE + 0.175); robot.add(w);
     mesh(tyreGeo, M.rubber, 0, 0, 0, w);
@@ -323,7 +273,7 @@ function start() {
     for (let i = 0; i < 36; i++) { const q = i / 36 * Math.PI * 2; o.rotation.set(0, 0, 0); o.position.set(Math.cos(q) * 0.093, Math.sin(q) * 0.093, side * 0.0445); o.updateMatrix(); dots.setMatrixAt(i, o.matrix); }
     w.add(dots);
     for (let i = 0; i < 5; i++) { const q = i / 5 * Math.PI * 2; mesh(disc(0.0065, 0.004, 6), M.steel, Math.cos(q) * 0.032, Math.sin(q) * 0.032, side * 0.054, w); }
-    mesh(disc(0.062, 0.012), M.yellow, 0, 0, side * (SIDE + 0.112), robot);
+    hubs.push(mesh(disc(0.062, 0.012), M.yellow, 0, 0, side * (SIDE + 0.112), robot));
     wheels.push(w);
   }
 
@@ -364,23 +314,31 @@ function start() {
   const ca = new THREE.Color(), cb = new THREE.Color();
   const blend = (target, k, t) => target.copy(ca.set(DAWN[k])).lerp(cb.set(NIGHT[k]), t);
   const num = (k, t) => DAWN[k] + (NIGHT[k] - DAWN[k]) * t;
-  let envs = null;
-  envs = [0, 1].map(t => {
-    setTime(t);
-    envScene.add(sky);
-    const e = pmrem.fromScene(envScene, 0, 1, 900).texture;
-    return e;
-  });
+  const envs = [null, null];
+  /* desktops get the large panorama (index.html preloads the first one) */
+  const file = matchMedia("(pointer: fine)").matches && renderer.capabilities.maxTextureSize >= 8192 ? "" : "-small";
+  let ready = false, hour = 0;
+  function fetchPano(t, then) {
+    new THREE.TextureLoader().load(new URL(`../assets/scene/${t ? "dusk" : "dawn"}${file}.webp`, import.meta.url).href, x => {
+      x.colorSpace = THREE.SRGBColorSpace; x.wrapS = THREE.RepeatWrapping; x.generateMipmaps = false; x.minFilter = THREE.LinearFilter;
+      renderer.initTexture(x); panos[t] = x;
+      setTime(t); U.hot.value = 1; envScene.add(sky);
+      envs[t] = pmrem.fromScene(envScene, 0, 1, 900).texture;      // the mountains also light the robot
+      U.hot.value = 0; world.add(sky); setTime(hour); then();
+    }, undefined, then);
+  }
+  fetchPano(0, () => { ready = true; setTimeout(fetchPano, 2500, 1, () => {}); });
   world.add(sky); sky.renderOrder = -10;
   function setTime(t) {
-    for (const k of ["top", "mid", "low", "glow", "near", "far", "mist"]) blend(U[k].value, k, t);
+    U.pano.value = panos[t > 0.5 ? 1 : 0];
+    for (const k of ["glow", "mist"]) blend(U[k].value, k, t);
     SUN.set(...(t > 0.5 ? NIGHT : DAWN).at).normalize();
     U.stars.value = num("stars", t);
     blend(sun.color, "sun", t); sun.intensity = num("sunI", t);
     blend(fill.color, "fill", t); fill.intensity = num("fillI", t);
     blend(key.color, "fill", t); key.intensity = 3.4 + 2.2 * t;
     blend(moteMat.color, "glow", t);
-    scene.environment = envs ? envs[t > 0.5 ? 1 : 0] : null;
+    scene.environment = envs[t > 0.5 ? 1 : 0];
     scene.environmentIntensity = num("env", t);
   }
 
@@ -452,12 +410,12 @@ function start() {
     robot.rotation.y = p.yaw; robot.rotation.x = p.roll;
     body.position.y = p.leg;
     for (const L of legs) {
-      const hx = L.fore * HIP, [kx, ky] = knee(hx, p.leg, L.fore);
+      const foot = -L.side * p.flex / 2, hx = L.fore * HIP, [kx, k] = knee(hx, p.leg - foot, L.fore), ky = k + foot;
       L.upper.position.x = hx; L.upper.position.y = p.leg; L.upper.rotation.z = Math.atan2(ky - p.leg, kx - hx);
-      L.lower.position.x = kx; L.lower.position.y = ky; L.lower.rotation.z = Math.atan2(-ky, -kx);
+      L.lower.position.x = kx; L.lower.position.y = ky; L.lower.rotation.z = Math.atan2(foot - ky, -kx);
       L.knee.position.set(kx, ky, 0);
     }
-    wheels.forEach((w, i) => { w.rotation.z = -p.phi - (i ? 1 : -1) * p.turn + p.th; });
+    wheels.forEach((w, i) => { w.rotation.z = -p.phi - (i ? 1 : -1) * p.turn + p.th; w.position.y = hubs[i].position.y = (i ? -1 : 1) * p.flex / 2; });
     M.led.color.set(p.phase === "balancing" ? "#9dffb8" : "#ff4a30");
 
     camX += (p.x - camX) * (1 - Math.exp(-dt * 3.2));
@@ -515,7 +473,7 @@ function start() {
   let arrive = calm ? 0 : 1;                               // opening move: the camera drifts in
   function aim(dt, time) {
     const w = wanted();
-    if (!cam || Math.abs(cam.night - w.night) > 0.5) { cam = { ...w }; setTime(w.night); }   // a cut, not a move
+    if (!cam || Math.abs(cam.night - w.night) > 0.5) { cam = { ...w }; setTime(hour = w.night); }   // a cut, not a move
     const k = calm ? 1 : 1 - Math.exp(-dt * 5);
     for (const q of KEYS) cam[q] += (w[q] - cam[q]) * k;
     const sway = calm ? 0 : 1, az = (cam.az + Math.sin(time * 0.17) * 1.6 * sway) * rad, el = (cam.el + Math.sin(time * 0.23) * 0.35 * sway) * rad;
@@ -529,8 +487,10 @@ function start() {
     if (!chase) chaseYaw = p.yaw;
     chaseYaw += (p.yaw - chaseYaw) * (1 - Math.exp(-dt * 3.5));
     const c = calm && chase ? 1 : chase * chase * (3 - 2 * chase), fx = Math.cos(chaseYaw), fz = -Math.sin(chaseYaw);
-    chaseEye.set(p.x - fx * 3.5, 1.45 + p.axle * 0.7, p.z - fz * 3.5);
-    chaseLook.set(p.x + fx * 1.4, 0.45 + p.axle * 0.7, p.z + fz * 1.4);
+    /* follow the body, not the wheels: they dart back a little to start a lean */
+    const lean = 0.6 * Math.sin(p.th), bx = p.x + Math.cos(p.yaw) * lean, bz = p.z - Math.sin(p.yaw) * lean;
+    chaseEye.set(bx - fx * 3.5, 1.45 + p.axle * 0.7, bz - fz * 3.5);
+    chaseLook.set(bx + fx * 1.4, 0.45 + p.axle * 0.7, bz + fz * 1.4);
     camera.position.lerpVectors(eye, chaseEye, c);
     look.lerp(chaseLook, c);
     camera.lookAt(look);
@@ -634,6 +594,7 @@ function start() {
     document.documentElement.classList.toggle("lifting", rig.visible);
     /* the first frames compile shaders and stutter: fade in once they run evenly */
     if (!live) {
+      if (!ready) return;
       steady = raw < 0.05 ? steady + 1 : 0;
       if (++warm < 20 && steady < 4) return;
       live = true; stage.classList.add("live"); document.documentElement.classList.add("can-drive");

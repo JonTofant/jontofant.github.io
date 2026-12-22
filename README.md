@@ -14,6 +14,7 @@ Deployed via GitHub Pages from `main`.
 index.html            — the whole site (single page)
 css/style.css         — all styling
 js/pendulum.js        — robot physics + state feedback (240 Hz), lab controls, trace
+js/course.js          — obstacle course: layout and collision geometry
 js/scene.js           — the 3D scene: robot, ground, hills, sky, scroll-driven camera
 js/watering.js        — playground simulation: soil-moisture PID loop
 js/main.js            — header, nav toggle, footer year, lazy video loading
@@ -36,6 +37,9 @@ rendering stops while neither is on screen.
 - **Camera.** Each element with `data-shot="name"` is a framing in `SHOTS`
   (azimuth, elevation, distance, screen position). Scrolling interpolates
   between neighbours. `m` holds the overrides for phones.
+- **Driving.** The "Drive the robot" button in `.finale` appears only with a mouse
+  and keyboard. Speed, turning and jump settings are at the top of `pendulum.js`;
+  obstacles, spools and pulleys are plain lists in `course.js`.
 - **Light.** `DAWN` and `NIGHT` in `scene.js` hold every colour in the scene.
 - **Slow machines.** Resolution steps down when the frame rate drops. Without
   WebGL, `assets/poster/scene.jpg` stays in place of the scene.

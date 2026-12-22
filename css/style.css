@@ -38,7 +38,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .skip:focus { transform: none; }
 
 /* ---------------- header ---------------- */
-.site-header { position: fixed; z-index: 20; inset: 0 0 auto; background: var(--ink); color: var(--on-ink); transform: translateY(-101%); transition: transform .35s; visibility: hidden; }
+.site-header { position: fixed; z-index: 20; inset: 0 0 auto; background: rgb(11 17 18 / .97); color: var(--on-ink); transform: translateY(-101%); transition: transform .35s; visibility: hidden; }
 .site-header.is-shown, .site-header:focus-within { transform: none; visibility: visible; }
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 56px; padding-inline: var(--gutter); }
 .nav a { text-decoration: none; }
@@ -211,6 +211,24 @@ code { font-size: .95em; }
 .tally b { white-space: nowrap; color: var(--yellow); font-weight: 600; font-variant-numeric: tabular-nums; }
 .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 1.6em; }
 .finale footer { font-size: 15px; }
+
+/* driving: offered only with a keyboard-and-mouse setup, once the scene runs */
+.invite, .hud { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .can-drive .invite { display: flex; align-items: center; gap: 18px; margin-top: 28px; }
+  .invite .btn { flex: none; min-height: 56px; padding-inline: 24px; font-size: 1.125rem; }
+  .invite p { font-size: 1rem; line-height: 1.4; max-width: 22em; }
+}
+.driving .hud { position: fixed; z-index: 10; inset: auto var(--gutter) 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; padding: 14px 20px; background: var(--ink); color: var(--on-ink); }
+.driving .finale-text, .driving .finale footer, .driving .site-header { visibility: hidden; }
+.hud:focus { outline: none; }
+.hud .keys { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 1rem; }
+.hud dl { display: flex; flex-wrap: wrap; gap: 4px 24px; font-variant-numeric: tabular-nums; }
+.hud dt { font-size: 14px; line-height: 1.3; color: var(--on-ink-dim); }
+.hud dd { min-width: 4.4em; font-weight: 600; }
+.hud .k-state dd { min-width: 8.5em; }
+.hud #d-got { color: var(--yellow); }
+kbd { display: inline-block; min-width: 26px; margin-right: 4px; padding: 2px 7px; border: 1.5px solid currentColor; font: 600 14px/1.4 Archivo, system-ui, sans-serif; text-align: center; }
 
 /* ---------------- smaller screens ---------------- */
 @media (max-width: 1080px) {

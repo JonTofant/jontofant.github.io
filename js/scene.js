@@ -86,7 +86,7 @@ function start() {
           c += glow * (.10*pow(s, 9.) + 1.6*smoothstep(.99968, .99984, s));
           /* long thin cloud bands, lit from below */
           vec2 p = vec2(atan(n.x, -n.z)*2.2, 1.) * vec2(1., 0.) + vec2(time*.0015, pow(y, .7)*13.);
-          float cl = smoothstep(.50, .82, fbm(p*vec2(1.1, 1.) + fbm(p)*.8)) * smoothstep(.05, .13, y) * smoothstep(.62, .2, y);
+          float cl = smoothstep(.50, .82, fbm(p*vec2(1.1, 1.) + fbm(p)*.8)) * smoothstep(.05, .13, y) * smoothstep(.62, .2, y) * smoothstep(3.14, 2.5, abs(atan(n.x, -n.z)));
           c = mix(c, mix(low, glow, .5), cl*(.30 + .35*pow(s, 2.)));
           vec2 g = vec2(atan(n.x, -n.z), asin(n.y))*90.; float r = h21(floor(g));
           c += stars * step(.985, r) * smoothstep(.22, .02, length(fract(g)-.5)) * smoothstep(.12, .4, y) * (r-.98)*48.;
@@ -107,15 +107,16 @@ function start() {
     { r: 80, h: 2.3, w: [[7, 0.9, 0.6], [21, 0.35, 1.4]], k: 0.16, tree: 0.9 }
   ];
   HILLS.forEach((L, i) => {
-    const n = 5400, pos = new Float32Array((n + 1) * 6), uv = new Float32Array((n + 1) * 4), idx = [];
+    const n = 7200, pos = new Float32Array((n + 1) * 6), uv = new Float32Array((n + 1) * 4), idx = [];
     let tree = 0, cover = 0;
     for (let j = 0; j <= n; j++) {
-      const a = (j / n - 0.5) * Math.PI * 1.5;
+      const a = (j / n - 0.5) * Math.PI * 2;
+      const meet = Math.min(1, (Math.PI - Math.abs(a)) / 0.5);   // both ends level out behind the start
       /* conifers: spiky, clustered in woods, gone on the meadows */
       if (j % 90 === 0) cover = rnd();
       if (j % 6 === 0) tree = (0.25 + rnd() * rnd() * 0.75) * (cover > 0.4 ? 1 : 0.06);
       const spike = tree * [0.35, 0.5, 0.78, 1, 0.74, 0.48][j % 6] * L.tree * (1.2 + L.r / 200);
-      const y = Math.max(0.5, L.h + wave(a, L.w)) + spike;
+      const y = Math.max(0.5, L.h + wave(a, L.w) * meet * meet * (3 - 2 * meet)) + spike;
       const X = Math.sin(a) * L.r, Z = -Math.cos(a) * L.r;
       pos.set([X, -3, Z, X, y, Z], j * 6);
       uv.set([a * L.r / 60, 0, a * L.r / 60, y / L.h], j * 4);
@@ -244,7 +245,7 @@ function start() {
   };
   const UP = 0.24, LOW = 0.42, HIP = 0.17, SIDE = 0.245;
 
-  const robot = new THREE.Group(); scene.add(robot);      // origin at the axle, pitched by theta
+  const robot = new THREE.Group(); robot.rotation.order = "YXZ"; scene.add(robot);      // origin at the axle, pitched by theta
   const body = new THREE.Group(); robot.add(body);        // origin at hip height
 
   { /* top plate with its perforations and cable slots */
@@ -369,17 +370,72 @@ function start() {
     scene.environmentIntensity = num("env", t);
   }
 
+  /* ---------------- obstacle course (layout in js/course.js) ---------------- */
+  const course3d = new THREE.Group(); course3d.visible = false; scene.add(course3d);
+  const wood = tex(512, (c, n) => {
+    c.fillStyle = "#b88a57"; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 900; i++) {
+      c.strokeStyle = `rgba(${rnd() > 0.5 ? "70,42,18" : "235,196,140"},${0.05 + rnd() * 0.13})`; c.lineWidth = 0.5 + rnd() * 1.6;
+      const y = rnd() * n, b = (rnd() - 0.5) * 14; c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(n * 0.3, y + b, n * 0.7, y - b, n, y); c.stroke();
+    }
+    c.strokeStyle = "rgba(40,22,8,.75)"; c.lineWidth = 5; c.strokeRect(2, 2, n - 4, n - 4);
+  }, true);
+  const ply = std("#ffffff", 0.62, 0, { map: wood }), beamMat = std("#e4e7df", 0.5);
+  for (const s of window.course.solids) {
+    const g = new THREE.Group(); g.position.set(s.x, 0, s.z); g.rotation.y = s.a; course3d.add(g);
+    if (s.kind === "ramp") {
+      const sh = new THREE.Shape(); sh.moveTo(-s.l / 2, 0); sh.lineTo(s.l / 2, 0); sh.lineTo(s.l / 2, s.h); sh.closePath();
+      mesh(new THREE.ExtrudeGeometry(sh, { depth: s.w, bevelEnabled: false }).translate(0, 0, -s.w / 2), ply, 0, 0, 0, g);
+      const tilt = Math.atan2(s.h, s.l);                   // painted run-up stripes
+      for (const z of [-1, 1]) { const m = mesh(new THREE.BoxGeometry(Math.hypot(s.l, s.h), 0.006, 0.05), M.yellow, 0, s.h / 2 + 0.002, z * (s.w / 2 - 0.05), g); m.rotation.z = tilt; }
+    } else if (s.kind === "beam") {
+      mesh(new THREE.BoxGeometry(s.l, 0.09, s.w), beamMat, 0, s.h - 0.045, 0, g);
+      for (const z of [-1, 1]) mesh(new THREE.BoxGeometry(s.l + 0.06, s.h, 0.1), M.yellow, 0, s.h / 2 - 0.002, z * (s.w / 2 - 0.05), g);
+    } else {
+      mesh(new THREE.BoxGeometry(s.l, s.h, s.w), ply, 0, s.h / 2, 0, g);
+    }
+  }
+  const spoolMeshes = window.course.spools.map(() => {
+    const g = new THREE.Group(); course3d.add(g);
+    const cyl = (r, h, y, m) => mesh(new THREE.CylinderGeometry(r, r, h, 40), m, 0, y, 0, g);
+    cyl(0.17, 0.012, 0.006, M.motor); cyl(0.17, 0.012, 0.114, M.motor); cyl(0.12, 0.1, 0.06, M.red); cyl(0.045, 0.004, 0.121, M.steel);
+    return g;
+  });
+  const pulleyMeshes = window.course.pulleys.map(q => {
+    const g = new THREE.Group(); g.position.set(q.x, q.y, q.z); course3d.add(g);
+    const lit = std("#dfe14a", 0.4, 0.1, { emissive: "#dfe14a", emissiveIntensity: 0.55 });
+    const s = new THREE.Shape(); s.absarc(0, 0, 0.17, 0, Math.PI * 2, false); s.holes.push(hole(0, 0, 0.06));
+    for (let i = 0; i < 5; i++) s.holes.push(hole(Math.cos(i * 1.2566) * 0.113, Math.sin(i * 1.2566) * 0.113, 0.022));
+    mesh(extrude(s, 0.05), lit, 0, 0, 0, g);
+    return g;
+  });
+  function poseCourse(p, dt) {
+    const C = window.course;
+    if (!p.driving) { C.origin.x = p.home; C.origin.z = 0; }
+    course3d.position.set(C.origin.x, 0, C.origin.z);
+    course3d.visible = !!cam && cam.night > 0.5;
+    if (!course3d.visible) return;
+    C.spools.forEach((q, i) => { spoolMeshes[i].position.set(q.x, 0, q.z); spoolMeshes[i].rotation.y = q.a; });
+    C.pulleys.forEach((q, i) => {
+      const g = pulleyMeshes[i];
+      if (!calm) g.rotation.y += dt * 1.6;
+      const size = Math.max(0, Math.min(1, g.scale.x + (q.got ? -5 : 5) * dt)) || 1e-4;
+      g.scale.setScalar(size); g.visible = size > 0.01;
+    });
+  }
+
   /* ---------------- pose ---------------- */
   const knee = (hx, hy, fore) => {                       // circle intersection, bent outwards
     const d = Math.min(Math.hypot(hx, hy), UP + LOW - 1e-4), a = (LOW * LOW - UP * UP + d * d) / (2 * d);
     const h = Math.sqrt(Math.max(0, LOW * LOW - a * a)), ux = hx / d, uy = hy / d;
     return [ux * a + fore * uy * h, uy * a - fore * ux * h];
   };
-  let camX = 0, shownX = 0;
+  let camX = 0, camZ = 0;
   function pose(dt) {
     const p = window.robot.pose();
-    robot.position.set(p.x, 0.14 + p.axle, 0);
+    robot.position.set(p.x, 0.14 + p.axle, p.z);
     robot.rotation.z = -p.th;
+    robot.rotation.y = p.yaw; robot.rotation.x = p.roll;
     body.position.y = p.leg;
     for (const L of legs) {
       const hx = L.fore * HIP, [kx, ky] = knee(hx, p.leg, L.fore);
@@ -387,13 +443,14 @@ function start() {
       L.lower.position.x = kx; L.lower.position.y = ky; L.lower.rotation.z = Math.atan2(-ky, -kx);
       L.knee.position.set(kx, ky, 0);
     }
-    for (const w of wheels) w.rotation.z = -p.phi + p.th;
+    wheels.forEach((w, i) => { w.rotation.z = -p.phi - (i ? 1 : -1) * p.turn + p.th; });
     M.led.color.set(p.phase === "balancing" ? "#9dffb8" : "#ff4a30");
 
     camX += (p.x - camX) * (1 - Math.exp(-dt * 3.2));
-    shownX = p.x;
-    world.position.x = camX;
-    ground.position.x = Math.round(camX / TILE) * TILE;
+    camZ += (p.z - camZ) * (1 - Math.exp(-dt * 3.2));
+    world.position.set(camX, 0, camZ);
+    ground.position.set(Math.round(camX / TILE) * TILE, 0, Math.round(camZ / TILE) * TILE);
+    poseCourse(p, dt);
     homeMark.position.x = p.home;
     const m = new THREE.Matrix4(), base = Math.round(camX);
     for (let i = 0; i < TICKS; i++) {
@@ -402,7 +459,13 @@ function start() {
       ticks.setMatrixAt(i, m);
     }
     ticks.instanceMatrix.needsUpdate = true;
-    sun.target.position.set(p.x, 0.3, 0.3); sun.position.copy(sun.target.position).addScaledVector(SUN, 11);
+    const wide = course3d.visible;                         // take in the obstacles around the robot
+    sun.target.position.set(p.x, 0.3, p.z + 0.3); sun.position.copy(sun.target.position).addScaledVector(SUN, wide ? 26 : 11);
+    if (wide !== sun.shadow.wide) {
+      sun.shadow.wide = wide;
+      Object.assign(sun.shadow.camera, wide ? { left: -9, right: 9, top: 4, bottom: -4, far: 60 } : { left: -2.6, right: 2.6, top: 2.2, bottom: -1.6, far: 22 });
+      sun.shadow.camera.updateProjectionMatrix();
+    }
   }
 
   /* ---------------- camera from scroll ---------------- */
@@ -429,6 +492,8 @@ function start() {
     renderer.setPixelRatio(ratio); renderer.setSize(W, H, false);
     mirror.setSize(Math.ceil(W * ratio * 0.6), Math.ceil(H * ratio * 0.6));
   }
+  const look = new THREE.Vector3(), eye = new THREE.Vector3(), chaseEye = new THREE.Vector3(), chaseLook = new THREE.Vector3();
+  let chase = 0, chaseYaw = 0, ox = 0, oy = 0;
   function aim(dt, time) {
     const w = wanted();
     if (!cam || Math.abs(cam.night - w.night) > 0.5) { cam = { ...w }; setTime(w.night); }   // a cut, not a move
@@ -436,19 +501,32 @@ function start() {
     for (const q of KEYS) cam[q] += (w[q] - cam[q]) * k;
     const sway = calm ? 0 : 1, az = (cam.az + Math.sin(time * 0.17) * 1.6 * sway) * rad, el = (cam.el + Math.sin(time * 0.23) * 0.35 * sway) * rad;
     const y = cam.y;
-    camera.position.set(camX + Math.sin(az) * Math.cos(el) * cam.d, Math.max(0.07, y + Math.sin(el) * cam.d - (el < 0.1 ? 0.12 : 0)), Math.cos(az) * Math.cos(el) * cam.d);
-    camera.lookAt(camX, y, 0);
-    camera.fov = cam.fov; camera.aspect = W / H;
-    camera.setViewOffset(W, H, -cam.sx * W, cam.sy * H, W, H);
-    key.position.set(camera.position.x - 2, 3.5, camera.position.z + 1); key.target.position.set(camX, 0.4, 0);
-    robotScreen.set(shownX, 0.5, 0).project(camera);
+    look.set(camX, y, camZ);
+    eye.set(camX + Math.sin(az) * Math.cos(el) * cam.d, Math.max(0.07, y + Math.sin(el) * cam.d - (el < 0.1 ? 0.12 : 0)), camZ + Math.cos(az) * Math.cos(el) * cam.d);
+    /* driving: swing round behind the robot and follow it */
+    const p = window.robot.pose();
+    chase = Math.max(0, Math.min(1, chase + (p.driving ? dt / 1.4 : -1)));
+    if (!chase) chaseYaw = p.yaw;
+    chaseYaw += (p.yaw - chaseYaw) * (1 - Math.exp(-dt * 3.5));
+    const c = calm && chase ? 1 : chase * chase * (3 - 2 * chase), fx = Math.cos(chaseYaw), fz = -Math.sin(chaseYaw);
+    chaseEye.set(p.x - fx * 3.5, 1.45 + p.axle * 0.7, p.z - fz * 3.5);
+    chaseLook.set(p.x + fx * 1.4, 0.45 + p.axle * 0.7, p.z + fz * 1.4);
+    camera.position.lerpVectors(eye, chaseEye, c);
+    look.lerp(chaseLook, c);
+    camera.lookAt(look);
+    camera.fov = cam.fov + (46 - cam.fov) * c; camera.aspect = W / H;
+    ox = -cam.sx * W * (1 - c); oy = (cam.sy * (1 - c) + 0.07 * c) * H;
+    camera.setViewOffset(W, H, ox, oy, W, H);
+    key.intensity = 3.4 + 2.2 * cam.night + 6 * c;
+    key.position.set(camera.position.x - 2, 3.5, camera.position.z + 1); key.target.position.set(camX, 0.4, camZ);
+    robotScreen.set(p.x, 0.5, p.z).project(camera);
   }
 
   function reflect() {
     mirrorCam.fov = camera.fov; mirrorCam.aspect = camera.aspect; mirrorCam.near = camera.near; mirrorCam.far = camera.far;
-    mirrorCam.setViewOffset(W, H, -cam.sx * W, -cam.sy * H, W, H);      // same framing, upside down
+    mirrorCam.setViewOffset(W, H, ox, -oy, W, H);      // same framing, upside down
     mirrorCam.position.set(camera.position.x, -camera.position.y, camera.position.z);
-    mirrorCam.lookAt(camX, -cam.y, 0); mirrorCam.updateMatrixWorld();
+    mirrorCam.lookAt(look.x, -look.y, look.z); mirrorCam.updateMatrixWorld();
     mirrorVP.multiplyMatrices(mirrorCam.projectionMatrix, mirrorCam.matrixWorldInverse);
     ground.visible = ticks.visible = homeMark.visible = motes.visible = false;
     renderer.setRenderTarget(mirror); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
@@ -472,6 +550,41 @@ function start() {
     document.body.append(r); r.addEventListener("animationend", () => r.remove());
   }
 
+  /* ---------------- driving: keyboard and heads-up display ---------------- */
+  const finale = document.querySelector(".finale"), startBtn = document.getElementById("drive"), stopBtn = document.getElementById("drive-stop"), hud = document.querySelector(".hud");
+  const KEY = { KeyW: ["fwd", 1], KeyS: ["fwd", -1], KeyA: ["turn", 1], KeyD: ["turn", -1],
+                ArrowUp: ["fwd", 1], ArrowDown: ["fwd", -1], ArrowLeft: ["turn", 1], ArrowRight: ["turn", -1] };
+  const held = new Set();
+  let driving = false;
+  function setDriving(on) {
+    if (on === driving) return;
+    driving = on; held.clear();
+    window.robot.drive(on);
+    document.documentElement.classList.toggle("driving", on);
+    if (on) { finale.scrollIntoView({ block: "end", behavior: "instant" }); hud.focus({ preventScroll: true }); }
+    else startBtn.focus({ preventScroll: true });
+  }
+  function apply() {
+    const k = window.robot.keys; k.fwd = k.turn = 0;
+    for (const c of held) if (KEY[c]) k[KEY[c][0]] += KEY[c][1];
+    k.fwd = Math.sign(k.fwd); k.turn = Math.sign(k.turn); k.jump = held.has("Space");
+  }
+  startBtn.addEventListener("click", () => setDriving(true));
+  stopBtn.addEventListener("click", () => setDriving(false));
+  addEventListener("keydown", ev => {
+    if (!driving || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.code === "Escape") return setDriving(false);
+    if (ev.code === "KeyR") return window.robot.restart();
+    if (KEY[ev.code] || ev.code === "Space") { ev.preventDefault(); held.add(ev.code); apply(); }
+  });
+  addEventListener("keyup", ev => {
+    if (!driving) return;
+    if (ev.code === "Space") ev.preventDefault();          // or it would press the focused button
+    held.delete(ev.code); apply();
+  });
+  addEventListener("blur", () => { held.clear(); if (driving) apply(); });
+  addEventListener("scroll", () => { if (driving && finale.getBoundingClientRect().bottom > innerHeight * 1.5) setDriving(false); }, { passive: true });
+
   /* ---------------- loop: draws only while the scene can be seen ---------------- */
   const areas = [...document.querySelectorAll(".film, .finale")], onscreen = new Set();
   const watch = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? onscreen.add(e.target) : onscreen.delete(e.target)));
@@ -491,12 +604,12 @@ function start() {
       for (let i = 0; i < MN; i++) { motePos[i * 3 + 1] += Math.sin(time * 0.4 + moteS[i]) * 0.0006; motePos[i * 3] += 0.0009; if (motePos[i * 3] > 4.5) motePos[i * 3] -= 9; }
       moteGeo.attributes.position.needsUpdate = true;
     }
-    motes.position.x = camX;
+    motes.position.set(camX, 0, camZ);
     reflect();
     renderer.shadowMap.autoUpdate = false;                 // the mirror pass already drew them
     renderer.render(scene, camera);
     renderer.shadowMap.autoUpdate = true;
-    if (first) { first = false; stage.classList.add("live"); }
+    if (first) { first = false; stage.classList.add("live"); document.documentElement.classList.add("can-drive"); }
     /* trade resolution for frame rate on slow machines */
     slow += raw; if (++count === 50) { if (slow / count > 0.024 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); resize(); } count = slow = 0; }
   }

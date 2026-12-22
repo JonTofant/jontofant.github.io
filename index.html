@@ -171,10 +171,14 @@
             trained policies (it's not a live neural network; the real one is on the robot, and in
             the talk below).</p>
             <p>The legs are a second, vertical model: body and wheels as two masses joined by a
-            spring-damper. While the wheels are off the ground the wheel force is zero, so the
-            controller can do nothing but spin them until it lands. Two liberties: pitch and leg
-            compression are not coupled, and after a fall the simulated robot is simply rotated
-            back up. The real one stands up by itself.</p>
+            spring-damper. While the wheels are off the ground the wheel force is zero, so all the
+            controller can do is spin them up, and the reaction torque pitches the body the other way.
+            Liberties taken: pitch and leg compression are not coupled, and after a fall the simulated
+            robot is simply rotated back up. The real one stands up by itself.</p>
+            <p>When you drive it at the end of the page, the same feedback tracks a moving position
+            and velocity reference, with the lean needed for the commanded acceleration fed forward.
+            The jump moves the set-point of the leg spring. That part is simulation only: the
+            legs of the real robot hold a fixed stance.</p>
         </div>
       </details>
     </div>
@@ -559,7 +563,7 @@
     <div class="finale-text">
       <h2>It's still standing</h2>
       <p class="tally">While you were reading, it balanced for <b id="s-time">0 s</b>, took
-        <b id="s-shoves">0</b> shoves and fell <b id="s-falls">0</b> times.</p>
+        <b id="s-shoves">0 shoves</b> and fell <b id="s-falls">0 times</b>.</p>
       <p>I'm a junior researcher (mladi raziskovalec) at the Faculty of Electrical Engineering and
         Computer Science, University of Maribor. Happy to talk about hybrid control, wheeled
         bipeds, reward design, or why your robot keeps falling over.</p>
@@ -567,6 +571,21 @@
         <a class="btn btn-main" href="mailto:jon.tofant@um.si">jon.tofant@um.si</a>
         <a class="btn" href="https://github.com/JonTofant">github.com/JonTofant</a>
       </p>
+      <div class="invite">
+        <button class="btn btn-main" id="drive" type="button">Drive the robot</button>
+        <p>There's an obstacle course out there. Same balance controller, your steering.</p>
+      </div>
+    </div>
+    <div class="hud" tabindex="-1" role="group" aria-label="Driving the robot">
+      <p class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive</span> <span><kbd>Space</kbd> hold to crouch, release to jump</span> <span><kbd>R</kbd> restart</span></p>
+      <dl>
+        <div><dt>pulleys</dt><dd id="d-got">0 / 8</dd></div>
+        <div><dt>time</dt><dd id="d-time">0.0 s</dd></div>
+        <div><dt>speed</dt><dd id="d-speed">0.0 m/s</dd></div>
+        <div><dt>last airtime</dt><dd id="d-air">0.00 s</dd></div>
+        <div class="k-state"><dt>state</dt><dd id="d-state">balancing</dd></div>
+      </dl>
+      <button class="btn" id="drive-stop" type="button">Stop (Esc)</button>
     </div>
     <footer>© <span id="year">2026</span> Jon Tofant. Hand-written HTML, CSS and JS, and yes, the physics is real.</footer>
   </section>
@@ -580,6 +599,7 @@
   <circle r="26" fill="currentColor"/><circle r="9" class="hub"/><circle cx="68" cy="-40" r="8" class="hub"/>
 </g></defs></svg>
 
+<script src="js/course.js"></script>
 <script src="js/pendulum.js"></script>
 <script src="js/watering.js"></script>
 <script src="js/main.js"></script>

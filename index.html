@@ -11,110 +11,138 @@
   <meta property="og:title" content="Jon Tofant — Robots that refuse to fall over">
   <meta property="og:description" content="Hybrid RL + classical control for wheeled-biped robots. A learned wheel policy in 5186 parameters on one STM32, hand-tuned legs, and a live inverted-pendulum simulation you can shove.">
   <meta property="og:url" content="https://jontofant.github.io/">
-  <meta property="og:image" content="https://jontofant.github.io/assets/img/biped-hardware.png">
+  <meta property="og:image" content="https://jontofant.github.io/assets/img/share.jpg">
   <meta name="twitter:card" content="summary_large_image">
 
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='24' r='6' fill='%23f6a821'/%3E%3Crect x='14.2' y='2' width='3.6' height='18' rx='1.8' transform='rotate(12 16 24)' fill='%232a323d'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='24' r='6' fill='%23c9cc22'/%3E%3Crect x='14.2' y='2' width='3.6' height='18' rx='1.8' transform='rotate(12 16 24)' fill='%232a323d'/%3E%3C/svg%3E">
+  <link rel="preload" href="assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="modulepreload" href="js/vendor/three.module.min.js">
+  <link rel="modulepreload" href="js/vendor/three.core.min.js">
 </head>
 <body>
 
+<a class="skip" href="#evidence">Skip the opening</a>
+
 <header class="site-header">
   <nav class="nav" aria-label="Main">
-    <a class="nav-name" href="#top">jon<span class="accent">·</span>tofant</a>
-    <button class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Menu">
-      <span></span><span></span><span></span>
-    </button>
+    <a class="nav-name" href="#top">Jon Tofant</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
     <ul class="nav-links" id="nav-links">
-      <li><a href="#research">research</a></li>
-      <li><a href="#robot">the robot</a></li>
-      <li><a href="#sim2real">sim→real</a></li>
-      <li><a href="#walker">the walker</a></li>
-      <li><a href="#playground">playground</a></li>
-      <li><a href="#publications">papers</a></li>
-      <li><a href="#contact">contact</a></li>
+      <li><a href="#lab">Simulation</a></li>
+      <li><a href="#robot">Robot</a></li>
+      <li><a href="#research">Research</a></li>
+      <li><a href="#sim2real">Sim to real</a></li>
+      <li><a href="#walker">Walker</a></li>
+      <li><a href="#playground">Playground</a></li>
+      <li><a href="#publications">Papers</a></li>
+      <li><a href="#contact">Contact</a></li>
     </ul>
   </nav>
 </header>
 
+<!-- The 3D scene (js/scene.js). Fixed behind the page; .film and .finale are the windows onto it. -->
+<div id="stage" aria-hidden="true"></div>
+
 <main id="top">
 
-  <!-- ============================== HERO ============================== -->
-  <section class="hero">
-    <div class="wrap">
-      <p class="eyebrow mono">PhD researcher · Automation &amp; Robotics · FERI, University of Maribor</p>
-      <h1>I build robots that<br><span class="accent">refuse to fall over.</span></h1>
-      <p class="lede">
-        I combine reinforcement learning with classical control for legged and wheeled-biped
-        robots — hybrid architectures where learned policies and hand-tuned loops work
-        together, not against each other. The current one balances on two wheels using a policy
-        of 5&nbsp;186 parameters, running on a single microcontroller with no computer on board.
-      </p>
-      <p class="lede-hint mono">
-        ↓ This is not an animation. It's a cart-pole simulation running a real state-feedback
-        controller at 240&nbsp;Hz. <strong>Click the robot to shove it.</strong> Then break the controller with the sliders.
-      </p>
-    </div>
+  <!-- ============================== FILM ============================== -->
+  <div class="film">
+    <section class="shot shot-open" data-shot="open">
+      <div>
+        <p class="who">Jon Tofant, PhD researcher in Automation &amp; Robotics at FERI, University of Maribor</p>
+        <h1>I build robots that refuse to fall over</h1>
+        <p class="lede">
+          I combine reinforcement learning with classical control for legged and wheeled-biped
+          robots: hybrid architectures where learned policies and hand-tuned loops work together,
+          not against each other.
+        </p>
+      </div>
+      <p class="hint">This is not an animation. The robot is balancing right now, on real physics. <strong>Click it to shove it.</strong></p>
+    </section>
 
-    <div class="wrap wrap-wide">
-      <div class="sim-panel" id="pendulum-panel">
-        <div class="sim-titlebar mono">
-          <span class="sim-dot"></span>
-          wheeled_biped.sim
-          <span class="sim-sub">inverted pendulum on wheels · u = k₁x + k₂ẋ + k₃θ + k₄θ̇</span>
+    <section class="shot shot-right" data-shot="legs">
+      <div class="note">
+        <h2>The legs are hand-tuned</h2>
+        <p>Four leg joints, fixed stance. They absorb the impact so the wheel loop never sees the spike.</p>
+        <ul>
+          <li>MIT-mode PD closed <em>inside</em> each CyberGear drive</li>
+          <li>Its own loop rate, independent of the policy</li>
+          <li>Stiffness and damping set by hand, not learned</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="shot" data-shot="wheels">
+      <div class="note">
+        <h2>The wheels are learned</h2>
+        <p>Two hub motors, nothing else. A policy of <strong>5&nbsp;186 parameters</strong> turns
+        13 observations into 2 wheel currents, every 15&nbsp;ms.</p>
+        <ul>
+          <li>Runs at 66.7&nbsp;Hz</li>
+          <li>Trained with PPO in Isaac Lab, then quantized and flown</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="shot shot-right" data-shot="brain">
+      <div class="note">
+        <h2>One microcontroller runs it all</h2>
+        <p>Everything lives on a single STM32F446RE. No companion computer, no offboard compute,
+        no GPU on the robot.</p>
+        <p>The legs are hand-tuned, the wheels are learned, and neither one is told what
+        maneuver to perform.</p>
+      </div>
+    </section>
+
+    <section class="shot shot-lab" id="lab" data-shot="lab">
+      <h2>Now try to knock it over</h2>
+      <div class="panel">
+        <div class="readout">
+          <canvas id="trace" aria-hidden="true"></canvas>
+          <dl>
+            <div class="k-th"><dt>pitch θ</dt><dd id="r-th">0.0°</dd></div>
+            <div class="k-u"><dt>force u</dt><dd id="r-u">0.0 N</dd></div>
+            <div><dt>position x</dt><dd id="r-x">0.00 m</dd></div>
+            <div><dt>falls</dt><dd id="r-falls">0</dd></div>
+            <div class="k-state"><dt>state</dt><dd id="r-state">balancing</dd></div>
+          </dl>
         </div>
-
-        <canvas id="pendulum-canvas" aria-label="Interactive simulation of a self-balancing two-wheeled robot. Click to push it."></canvas>
-
-        <div class="sim-controls">
-          <div class="slider-grid">
-            <label class="slider-row">
-              <span class="slider-name mono">k₁ <em>cart position</em></span>
-              <input type="range" id="k1" min="-2" max="8" step="0.1" value="3.0">
-              <output class="mono" id="k1-out">3.0</output>
-            </label>
-            <label class="slider-row">
-              <span class="slider-name mono">k₂ <em>cart velocity</em></span>
-              <input type="range" id="k2" min="-2" max="12" step="0.1" value="6.0">
-              <output class="mono" id="k2-out">6.0</output>
-            </label>
-            <label class="slider-row">
-              <span class="slider-name mono">k₃ <em>body pitch</em></span>
-              <input type="range" id="k3" min="0" max="120" step="1" value="55">
-              <output class="mono" id="k3-out">55</output>
-            </label>
-            <label class="slider-row">
-              <span class="slider-name mono">k₄ <em>pitch rate</em></span>
-              <input type="range" id="k4" min="0" max="30" step="0.5" value="12">
-              <output class="mono" id="k4-out">12</output>
-            </label>
-          </div>
-
-          <div class="sim-buttons">
-            <button class="btn" id="shove-left" type="button">← shove</button>
-            <button class="btn" id="shove-right" type="button">shove →</button>
-            <button class="btn btn-ghost" id="pendulum-reset" type="button">reset</button>
-            <button class="btn btn-ghost" id="pendulum-pause" type="button" aria-pressed="false">pause</button>
-
-            <label class="select-label mono" for="preset">preset
-              <select id="preset" class="mono">
-                <option value="tuned">tuned</option>
-                <option value="floppy">floppy</option>
-                <option value="nervous">nervous</option>
-                <option value="doomed">doomed</option>
-              </select>
-            </label>
-
-            <div class="mode-toggle mono" role="group" aria-label="Controller mode">
-              <button class="mode-btn is-active" id="mode-linear" type="button" aria-pressed="true">linear (LQR-style)</button>
-              <button class="mode-btn" id="mode-rl" type="button" aria-pressed="false">nonlinear (RL-style)</button>
-            </div>
+        <div class="sliders">
+          <label><span>k₁ <em>position</em></span><input type="range" id="k1" min="-2" max="8" step="0.1" value="3.0"><output id="k1-out">3.0</output></label>
+          <label><span>k₂ <em>velocity</em></span><input type="range" id="k2" min="-2" max="12" step="0.1" value="6.0"><output id="k2-out">6.0</output></label>
+          <label><span>k₃ <em>body pitch</em></span><input type="range" id="k3" min="0" max="120" step="1" value="55"><output id="k3-out">55</output></label>
+          <label><span>k₄ <em>pitch rate</em></span><input type="range" id="k4" min="0" max="30" step="0.5" value="12"><output id="k4-out">12.0</output></label>
+        </div>
+        <div class="buttons">
+          <button class="btn btn-main" id="shove-left" type="button">← Shove</button>
+          <button class="btn btn-main" id="shove-right" type="button">Shove →</button>
+          <button class="btn btn-main" id="drop" type="button">Drop it</button>
+          <button class="btn" id="pendulum-reset" type="button">Reset</button>
+          <button class="btn" id="pendulum-pause" type="button" aria-pressed="false">Pause</button>
+          <label class="pick" for="preset">Preset
+            <select id="preset">
+              <option value="tuned">tuned</option>
+              <option value="floppy">floppy</option>
+              <option value="nervous">nervous</option>
+              <option value="doomed">doomed</option>
+              <option value="custom" hidden>custom</option>
+            </select>
+          </label>
+          <div class="modes" role="group" aria-label="Controller mode">
+            <button id="mode-linear" type="button" aria-pressed="true">Linear (LQR-style)</button>
+            <button id="mode-rl" type="button" aria-pressed="false">Nonlinear (RL-style)</button>
           </div>
         </div>
+      </div>
+    </section>
+  </div>
 
-        <details class="explain eli5">
-          <summary>🖍️ Explain it like I'm five</summary>
-          <div>
+  <section class="band ink explainers" aria-label="How the simulation works">
+    <div class="wrap two">
+      <details>
+        <summary>Explain it like I'm five</summary>
+        <div>
             <p>Balancing this robot is like balancing a broom standing up on your palm. You can't
             hold the broom still — you have to keep <em>moving your hand</em> so it stays under
             the broom. The robot does the same thing with its wheels, hundreds of times per second.</p>
@@ -126,282 +154,242 @@
               <li><strong>k₂</strong> — how much it dislikes going fast.</li>
             </ul>
             <p>Set k₃ to zero and it stops caring about falling. It falls. Try it — it's fine, it gets back up.</p>
-          </div>
-        </details>
-
-        <details class="explain math">
-          <summary>∑ The actual math (for the curious)</summary>
-          <div>
+        </div>
+      </details>
+      <details>
+        <summary>The actual math</summary>
+        <div>
             <p>Single inverted pendulum on a cart, integrated with semi-implicit Euler at 240&nbsp;Hz:</p>
-            <pre class="mono">θ̈ = [ g·sinθ − cosθ·(u + m·l·θ̇²·sinθ)/(M+m) ] / [ l·(4/3 − m·cos²θ/(M+m)) ]
+            <pre>θ̈ = [ g·sinθ − cosθ·(u + m·l·θ̇²·sinθ)/(M+m) ] / [ l·(4/3 − m·cos²θ/(M+m)) ]
 ẍ = (u + m·l·(θ̇²·sinθ − θ̈·cosθ))/(M+m)</pre>
-            <p>The controller is full-state feedback, <code class="mono">u = k₁x + k₂ẋ + k₃θ + k₄θ̇</code>,
+            <p>The controller is full-state feedback, <code>u = k₁x + k₂ẋ + k₃θ + k₄θ̇</code>,
             saturated at ±25&nbsp;N — the structure an LQR design produces. Note the non-minimum-phase
             behaviour: to drive the cart back to the origin, the controller must first steer it
             <em>away</em> to lean the body toward home. In "RL-style" mode the same state vector is
-            fed through a saturating nonlinearity, <code class="mono">u = u<sub>max</sub>·tanh(·)</code> —
+            fed through a saturating nonlinearity, <code>u = u<sub>max</sub>·tanh(·)</code> —
             a hand-written stand-in that mimics the aggressive, saturation-riding character of
             trained policies (it's not a live neural network; the real one is on the robot, and in
             the talk below).</p>
-          </div>
-        </details>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================== RESEARCH ============================== -->
-  <section class="section" id="research">
-    <div class="wrap">
-      <p class="section-num mono">01</p>
-      <h2>What I work on</h2>
-      <p class="section-lede">
-        The field tends to frame learned and classical control as rivals. My research treats them
-        as layers of one architecture: hand-tuned impedance handles what it's provably good at, and
-        reinforcement learning handles what can't be modelled cleanly — contact, impacts,
-        recovery from the unexpected.
-      </p>
-
-      <div class="card-grid">
-        <article class="card">
-          <h3 class="mono">hybrid architectures</h3>
-          <p>Learned policies and classical loops in the same control stack, each doing the part
-          it's best at. Not "RL replaces control" — coordination between them, with the classical
-          layer as a verifiable fallback.</p>
-        </article>
-        <article class="card">
-          <h3 class="mono">minimalist rewards</h3>
-          <p>Reward only what actually matters and let balance emerge as an instrumental
-          strategy instead of hand-coding it. The flip side is that a policy will exploit every
-          loophole you leave open — most of my debugging time is spent finding them.</p>
-        </article>
-        <article class="card">
-          <h3 class="mono">sim-to-real, embedded</h3>
-          <p>Policies trained with PPO across thousands of parallel environments in Isaac Lab,
-          then deployed on an STM32 — the same class of microcontroller running the classical
-          loops. No offboard compute, no GPU on the robot.</p>
-        </article>
-      </div>
+            <p>The legs are a second, vertical model: body and wheels as two masses joined by a
+            spring-damper. While the wheels are off the ground the wheel force is zero, so the
+            controller can do nothing but spin them until it lands. Two liberties: pitch and leg
+            compression are not coupled, and after a fall the simulated robot is simply rotated
+            back up. The real one stands up by itself.</p>
+        </div>
+      </details>
     </div>
   </section>
 
   <!-- ============================== THE ROBOT ============================== -->
-  <section class="section" id="robot">
-    <div class="wrap">
-      <p class="section-num mono">02</p>
-      <h2>The robot: two loops, one machine</h2>
-      <p class="section-lede">
-        A two-wheeled self-balancing robot with articulated legs, built to be dropped, shoved and
-        thrown off things — and to keep balancing anyway. What makes it interesting isn't either
-        loop on its own. It's that the legs are hand-tuned and the wheels are learned, and neither
-        one is told what maneuver to perform.
-      </p>
-    </div>
+  <section class="ink" id="evidence">
+    <figure class="feature-clip">
+      <video data-src="assets/video/table-drop.mp4" poster="assets/poster/table-drop.jpg" width="1280" height="720" muted loop playsinline preload="none"
+             aria-label="The robot driving off a table and landing"></video>
+      <figcaption>
+        <h2>Nobody trained it to jump</h2>
+        <p>Driving off a table and landing. The jump was never trained in simulation: balancing is
+        a learned policy, the legs are hand-tuned impedance control, and neither loop specifies
+        this maneuver. The two together just make it possible.</p>
+      </figcaption>
+    </figure>
+  </section>
 
-    <div class="wrap wrap-wide">
-      <figure class="clip clip-wide">
-        <video data-src="assets/video/table-drop.mp4" muted loop playsinline preload="none"
-               aria-label="The robot driving off a table and landing"></video>
-        <figcaption class="mono">
-          Driving off a table and landing. The jump was never trained in simulation — balancing is
-          a learned policy, the legs are hand-tuned impedance control, and neither loop specifies
-          this maneuver. The two together just make it possible.
-        </figcaption>
+  <section class="band ink" id="robot">
+    <div class="wrap">
+      <div class="intro">
+        <h2>Built to be dropped, shoved and thrown off things</h2>
+        <p>A two-wheeled self-balancing robot with articulated legs. What makes it interesting
+        isn't either loop on its own. It's that they share one machine without a model of each other.</p>
+      </div>
+      <div class="reel">
+      <figure class="clip big">
+        <video data-src="assets/video/push-rejection.mp4" poster="assets/poster/push-rejection.jpg" width="1280" height="720" muted loop playsinline preload="none"
+               aria-label="The robot rejecting a push: the leg impedance absorbing the impact while the learned wheel policy keeps the platform upright"></video>
+        <figcaption>A push: legs absorb the impact, the policy keeps the platform upright</figcaption>
       </figure>
-    </div>
-
-    <div class="wrap">
-      <div class="loop-split">
-        <article class="loop-card">
-          <p class="loop-tag mono">policy loop · learned</p>
-          <h3>Two hub motors, nothing else</h3>
-          <ul>
-            <li>13 observations in, 2 wheel currents out</li>
-            <li>5&nbsp;186 parameters at 66.7&nbsp;Hz (15&nbsp;ms)</li>
-            <li>One STM32F446RE — no companion computer</li>
-            <li>Trained with PPO in Isaac Lab, then quantized and flown</li>
-          </ul>
-        </article>
-        <article class="loop-card">
-          <p class="loop-tag mono">leg impedance · hand-tuned</p>
-          <h3>Four leg joints, fixed stance</h3>
-          <ul>
-            <li>MIT-mode PD closed <em>inside</em> each CyberGear drive</li>
-            <li>Its own loop rate, independent of the policy</li>
-            <li>Stiffness and damping set by hand, not learned</li>
-            <li>Absorbs impact so the wheel loop never sees the spike</li>
-          </ul>
-        </article>
+      <figure class="clip ">
+        <video data-src="assets/video/self-righting.mp4" poster="assets/poster/self-righting.jpg" width="1280" height="720" muted loop playsinline preload="none"
+               aria-label="The robot standing itself back up after a fall"></video>
+        <figcaption>Standing itself back up after a fall</figcaption>
+      </figure>
+      <figure class="clip ">
+        <video data-src="assets/video/table-jump.mp4" poster="assets/poster/table-jump.jpg" width="1280" height="720" muted loop playsinline preload="none"
+               aria-label="Robot jumping off a table"></video>
+        <figcaption>Jumping off a table: momentum and compliance do the work a reference trajectory would have had to specify</figcaption>
+      </figure>
       </div>
-    </div>
 
-    <div class="wrap wrap-wide">
-      <div class="clip-grid clip-grid-2">
-        <figure class="clip">
-          <video data-src="assets/video/compliance-breakdown.mp4" muted loop playsinline preload="none"
-                 aria-label="Animation splitting the robot into the platform, the leg stiffness and damping, and the learned wheel currents"></video>
-          <figcaption class="mono">the three pieces: platform, leg stiffness and damping, learned wheel currents</figcaption>
-        </figure>
-        <figure class="clip">
-          <video data-src="assets/video/push-rejection.mp4" muted loop playsinline preload="none"
-                 aria-label="The robot rejecting a push: the leg impedance absorbing the impact while the learned wheel policy keeps the platform upright"></video>
-          <figcaption class="mono">a push: legs absorb the impact, the policy keeps the platform upright</figcaption>
-        </figure>
-        <figure class="clip">
-          <video data-src="assets/video/table-jump.mp4" muted loop playsinline preload="none"
-                 aria-label="Robot jumping off a table"></video>
-          <figcaption class="mono">jumping off a table — momentum and compliance do the work a reference trajectory would have had to specify</figcaption>
-        </figure>
-        <figure class="clip">
-          <video data-src="assets/video/self-righting.mp4" muted loop playsinline preload="none"
-                 aria-label="The robot standing itself back up after a fall"></video>
-          <figcaption class="mono">standing itself back up after a fall</figcaption>
-        </figure>
-      </div>
-    </div>
-
-    <div class="wrap">
-      <div class="spec-and-story">
-        <div class="story">
+      <div class="story">
+        <div>
           <h3>Why this platform</h3>
           <p>A wheeled biped is the cheapest possible legged robot that still has the hard
           problems: it is statically unstable, underactuated, and its contact state changes the
-          moment it leaves the ground. A table drop is a plant-model discontinuity — airborne, the
+          moment it leaves the ground. A table drop is a plant-model discontinuity. Airborne, the
           wheel loop has nothing to push against; on impact, states jump. That boundary between
           regimes is exactly where the learned layer earns its place.</p>
           <p>Splitting the machine in two is what makes it tractable. The legs are a spring and a
           damper with numbers I chose; the wheels are a policy that learned what to do about
           whatever the legs let through. Neither half needs a model of the other, and only one half
           needed a GPU.</p>
+          <p class="talk">The architecture, the reward design and everything that went wrong are in my
+          Retzhof 2026 talk: 39 slides with the video in place.<br>
+          <a class="btn btn-main" href="https://jontofant.github.io/policy-learning-talk/">Policy learning for complex maneuvers</a></p>
         </div>
-        <table class="spec-table mono" aria-label="Hardware specification">
-          <tbody>
-            <tr><th>leg actuators</th><td>CyberGear geared BLDC, MIT mode</td></tr>
-            <tr><th>wheels</th><td>DDSM115 direct-drive hub motors</td></tr>
-            <tr><th>IMU</th><td>BNO086 (onboard sensor fusion)</td></tr>
-            <tr><th>compute</th><td>STM32F446RE — classical loops &amp; policy</td></tr>
-            <tr><th>policy</th><td>13 obs → 2 currents, 5&nbsp;186 params, 66.7&nbsp;Hz</td></tr>
-            <tr><th>training</th><td>Isaac Lab, PPO, thousands of parallel envs</td></tr>
-            <tr><th>legs</th><td>hand-tuned impedance, fixed stance</td></tr>
-          </tbody>
-        </table>
+        <figure class="clip ">
+        <video data-src="assets/video/compliance-breakdown.mp4" poster="assets/poster/compliance-breakdown.jpg" width="1920" height="1080" muted loop playsinline preload="none"
+               aria-label="Animation splitting the robot into the platform, the leg stiffness and damping, and the learned wheel currents"></video>
+        <figcaption>The three pieces: platform, leg stiffness and damping, learned wheel currents</figcaption>
+      </figure>
       </div>
 
-      <aside class="callout">
-        <p class="callout-kicker mono">the full story</p>
-        <p>The architecture, the reward design and everything that went wrong are in my
-        Retzhof 2026 talk — 39 slides with the video in place.</p>
-        <p><a class="btn btn-link" href="https://jontofant.github.io/policy-learning-talk/">
-          Policy learning for complex maneuvers →</a></p>
-      </aside>
+      <figure class="anatomy">
+        <img src="assets/img/biped-cutout.png" width="934" height="675" loading="lazy" alt="CAD render of the wheeled biped with its cover removed, showing the leg motors, electronics and battery">
+        <dl class="specs">
+          <div><dt>Leg actuators</dt><dd>CyberGear geared BLDC, MIT mode</dd></div>
+          <div><dt>Wheels</dt><dd>DDSM115 direct-drive hub motors</dd></div>
+          <div><dt>IMU</dt><dd>BNO086, onboard sensor fusion</dd></div>
+          <div><dt>Compute</dt><dd>STM32F446RE, classical loops and policy</dd></div>
+          <div><dt>Policy</dt><dd>13 observations → 2 currents, 5&nbsp;186 parameters, 66.7&nbsp;Hz</dd></div>
+          <div><dt>Training</dt><dd>Isaac Lab, PPO, thousands of parallel environments</dd></div>
+          <div><dt>Legs</dt><dd>Hand-tuned impedance, fixed stance</dd></div>
+        </dl>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================== RESEARCH ============================== -->
+  <section class="band yellow" id="research">
+    <div class="wrap">
+      <div class="intro">
+        <h2>Learned and classical control are layers, not rivals</h2>
+        <p>My research treats them as one architecture: hand-tuned impedance handles what it's
+        provably good at, and reinforcement learning handles what can't be modelled cleanly:
+        contact, impacts, recovery from the unexpected.</p>
+      </div>
+      <div class="three">
+        <div>
+          <h3>Hybrid architectures</h3>
+          <p>Learned policies and classical loops in the same control stack, each doing the part
+          it's best at. Not "RL replaces control" but coordination between them, with the classical
+          layer as a verifiable fallback.</p>
+        </div>
+        <div>
+          <h3>Minimalist rewards</h3>
+          <p>Reward only what actually matters and let balance emerge as an instrumental
+          strategy instead of hand-coding it. The flip side is that a policy will exploit every
+          loophole you leave open. Most of my debugging time is spent finding them.</p>
+        </div>
+        <div>
+          <h3>Sim-to-real, embedded</h3>
+          <p>Policies trained with PPO across thousands of parallel environments in Isaac Lab,
+          then deployed on an STM32, the same class of microcontroller running the classical
+          loops.</p>
+        </div>
+      </div>
     </div>
   </section>
 
   <!-- ============================== SIM TO REAL ============================== -->
-  <section class="section" id="sim2real">
+  <section class="band ink" id="sim2real">
     <div class="wrap">
-      <p class="section-num mono">03</p>
-      <h2>Simulation to reality</h2>
-      <p class="section-lede">
-        Simulation is the idealized system. The robot is not. The gap between them is where most
-        of the work actually happens — and the fix turned out not to be a better model of the
-        robot, but refusing to commit to one.
-      </p>
+      <div class="intro">
+        <h2>Then reality gets a vote</h2>
+        <p>Simulation is the idealized system. The robot is not. The gap between them is where most
+        of the work actually happens, and the fix turned out not to be a better model of the
+        robot, but refusing to commit to one.</p>
+      </div>
 
-      <div class="feature-list">
-        <div class="feature">
-          <h3 class="mono">measure first</h3>
+      <div class="reel reel-tall">
+      <figure class="clip tall">
+        <video data-src="assets/video/slip-test.mp4" poster="assets/poster/slip-test.jpg" width="1280" height="2276" muted loop playsinline preload="none"
+               aria-label="The robot pushed with mismatched wheel diameters and friction: one wheel breaks traction while the other holds"></video>
+        <figcaption>Mismatched diameter and friction: one wheel breaks traction, the other holds</figcaption>
+      </figure>
+      <figure class="clip ">
+        <video data-src="assets/video/wheel-diameter-swap.mp4" poster="assets/poster/wheel-diameter-swap.jpg" width="1280" height="720" muted loop playsinline preload="none"
+               aria-label="The robot balancing with two different wheel diameters, one changed while it is running"></video>
+        <figcaption>A wheel changed for a different diameter <em>while it is balancing</em>. The policy never retunes.</figcaption>
+      </figure>
+      <figure class="clip ">
+        <video data-src="assets/video/com-shift-load.mp4" poster="assets/poster/com-shift-load.jpg" width="1280" height="720" muted loop playsinline preload="none"
+               aria-label="An off-centre mass placed on the robot, shifting its centre of mass"></video>
+        <figcaption>An off-centre mass dropped on top, shifting the centre of mass</figcaption>
+      </figure>
+      </div>
+      <div class="reel reel-tall flip">
+      <figure class="clip tall">
+        <video data-src="assets/video/slip-test-slowmo.mp4" poster="assets/poster/slip-test-slowmo.jpg" width="1280" height="2276" muted loop playsinline preload="none"
+               aria-label="The same push in slow motion, zoomed on the wheels: the slipping wheel spins up while the other holds"></video>
+        <figcaption>The same push, slowed and zoomed: the slipping wheel spins up</figcaption>
+      </figure>
+      <figure class="clip ">
+        <video data-src="assets/video/incline.mp4" poster="assets/poster/incline.jpg" width="1280" height="720" muted loop playsinline preload="none"
+               aria-label="The platform under the robot tilting as the incline changes"></video>
+        <figcaption>The ground itself tilting underneath it</figcaption>
+      </figure>
+      <figure class="clip ">
+        <video data-src="assets/video/obstacle-maneuvering.mp4" poster="assets/poster/obstacle-maneuvering.jpg" width="1280" height="720" muted loop playsinline preload="none"
+               aria-label="The robot driving between obstacles under hand commands"></video>
+        <figcaption>Driving between obstacles under hand commands</figcaption>
+      </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="band pale" id="method">
+    <div class="wrap">
+      <h2>How it crosses the gap</h2>
+      <div class="three four">
+        <div>
+          <h3>Measure first</h3>
           <p>Before randomizing anything, characterize the actual hardware. Twelve nominally
           identical motors, measured on a bench, have current deadzones spread across
-          <strong>36–78&nbsp;mA</strong>. That spread is the thing to reproduce — not its average.</p>
+          <strong>36–78&nbsp;mA</strong>. That spread is the thing to reproduce, not its average.</p>
+          <div class="range" role="img" aria-label="Deadzone range 36 to 78 milliamps on a scale from 0 to 100"><i></i><b>36</b><b>78 mA</b></div>
         </div>
-        <div class="feature">
-          <h3 class="mono">train against a population</h3>
+        <div>
+          <h3>Train against a population</h3>
           <p>Each parallel environment draws its own masses, frictions and actuator parameters.
           The policy never meets the same robot twice, so it can't overfit to one. Read the widths
           of those ranges, not the names of the parameters.</p>
         </div>
-        <div class="feature">
-          <h3 class="mono">widen in stages</h3>
+        <div>
+          <h3>Widen in stages</h3>
           <p>Domain randomization applied all at once stops the policy learning anything. Applied
           in stages, each widening the world a little further, it survives the ranges that would
           have prevented it from ever getting off the ground.</p>
         </div>
-        <div class="feature">
-          <h3 class="mono">don't grade in the training simulator</h3>
-          <p>Isaac Lab, MuJoCo and the robot disagree about the same controller — and the
+        <div>
+          <h3>Don't grade in the training simulator</h3>
+          <p>Isaac Lab, MuJoCo and the robot disagree about the same controller, and the
           simulator you trained in is the one most likely to flatter you. If the score comes from
           the same physics that produced the policy, it isn't evidence.</p>
         </div>
       </div>
-    </div>
 
-    <div class="wrap wrap-wide">
-      <div class="clip-grid clip-grid-2">
-        <figure class="clip">
-          <video data-src="assets/video/wheel-diameter-swap.mp4" muted loop playsinline preload="none"
-                 aria-label="The robot balancing with two different wheel diameters, one changed while it is running"></video>
-          <figcaption class="mono">a wheel changed for a different diameter <em>while it is balancing</em> — the policy never retunes</figcaption>
+      <div class="intro results-intro">
+        <h2>Change one thing at a time, twice</h2>
+        <p>Three policies, each differing from the previous one in a single respect, tested on the
+        real robot rather than in the simulator that trained them. The figure is RMS pitch on
+        hardware, and the lean is drawn at its true angle.</p>
+      </div>
+      <div class="tilts">
+        <figure>
+          <svg viewBox="0 0 300 230" aria-hidden="true"><path class="floor" d="M10 200H290"/><use href="#bot" transform="translate(130 174) rotate(45)"/></svg>
+          <figcaption><strong>Did not start</strong><span>A. MLP, 5&nbsp;186 params, point-estimate actuators</span></figcaption>
         </figure>
-        <figure class="clip">
-          <video data-src="assets/video/com-shift-load.mp4" muted loop playsinline preload="none"
-                 aria-label="An off-centre mass placed on the robot, shifting its centre of mass"></video>
-          <figcaption class="mono">an off-centre mass dropped on top, shifting the centre of mass</figcaption>
+        <figure>
+          <svg viewBox="0 0 300 230" aria-hidden="true"><path class="floor" d="M10 200H290"/><path class="fan" d="M150 174L134.9 2.7A172 172 0 0 1 165.1 2.7Z"/><use href="#bot" transform="translate(150 174) rotate(5.04)"/></svg>
+          <figcaption><strong>5.04°</strong><span>B. MLP, 5&nbsp;186 params, range-randomized actuators</span></figcaption>
         </figure>
-        <figure class="clip">
-          <video data-src="assets/video/incline.mp4" muted loop playsinline preload="none"
-                 aria-label="The platform under the robot tilting as the incline changes"></video>
-          <figcaption class="mono">the ground itself tilting underneath it</figcaption>
-        </figure>
-        <figure class="clip">
-          <video data-src="assets/video/obstacle-maneuvering.mp4" muted loop playsinline preload="none"
-                 aria-label="The robot driving between obstacles under hand commands"></video>
-          <figcaption class="mono">driving between obstacles under hand commands</figcaption>
+        <figure>
+          <svg viewBox="0 0 300 230" aria-hidden="true"><path class="floor" d="M10 200H290"/><path class="fan" d="M150 174L142.7 2.2A172 172 0 0 1 157.3 2.2Z"/><use href="#bot" transform="translate(150 174) rotate(2.42)"/></svg>
+          <figcaption><strong>2.42°</strong><span>C. GRU, 23&nbsp;618 params, range-randomized actuators</span></figcaption>
         </figure>
       </div>
-
-      <!-- shot portrait on a phone, so these two keep a 9:16 box -->
-      <div class="clip-grid clip-grid-portrait">
-        <figure class="clip clip-portrait">
-          <video data-src="assets/video/slip-test.mp4" muted loop playsinline preload="none"
-                 aria-label="The robot pushed with mismatched wheel diameters and friction: one wheel breaks traction while the other holds"></video>
-          <figcaption class="mono">mismatched diameter and friction: one wheel breaks traction, the other holds</figcaption>
-        </figure>
-        <figure class="clip clip-portrait">
-          <video data-src="assets/video/slip-test-slowmo.mp4" muted loop playsinline preload="none"
-                 aria-label="The same push in slow motion, zoomed on the wheels: the slipping wheel spins up while the other holds"></video>
-          <figcaption class="mono">the same push, slowed and zoomed — the slipping wheel spins up</figcaption>
-        </figure>
-      </div>
-    </div>
-
-    <div class="wrap">
-      <h3 class="sub-h">Change one thing at a time, twice</h3>
-      <p>Three policies, each differing from the previous one in a single respect, tested on the
-      real robot rather than in the simulator that trained them.</p>
-      <div class="table-scroll">
-        <table class="result-table mono" aria-label="Comparison of three policy variants on hardware">
-          <thead>
-            <tr><th>variant</th><th>network</th><th>actuators</th><th>RMS pitch on hardware</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>A</strong></td><td>MLP, 5&nbsp;186 params</td><td>point estimate</td>
-              <td class="bad">did not start</td>
-            </tr>
-            <tr>
-              <td><strong>B</strong></td><td>MLP, 5&nbsp;186 params</td><td>range randomized</td>
-              <td>5.04°</td>
-            </tr>
-            <tr>
-              <td><strong>C</strong></td><td>GRU, 23&nbsp;618 params</td><td>range randomized</td>
-              <td class="good">2.42°</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="fine-print">
+      <p class="fine">
         A vs B isolates actuator randomization; B vs C isolates the recurrent policy. The policy
-        trained against a single best-guess actuator model never started on hardware at all — its
+        trained against a single best-guess actuator model never started on hardware at all: its
         fall detector inhibited actuation before the first stage. Randomizing <em>around</em> the
         measured actuators is what transfers.
       </p>
@@ -409,106 +397,89 @@
   </section>
 
   <!-- ============================== THE WALKER ============================== -->
-  <section class="section" id="walker">
+  <section class="band slate" id="walker">
     <div class="wrap">
-      <p class="section-num mono">04</p>
-      <h2>The other robot</h2>
-      <p class="section-lede">
-        A legged robot, trained the same way, kept deliberately separate — it's where I test
-        whether a reward that worked on two wheels means anything on four legs. Mostly it's where
-        I learn how creatively a policy will cheat.
-      </p>
-    </div>
-
-    <div class="wrap wrap-wide">
-      <div class="clip-grid clip-grid-2">
-        <figure class="clip">
-          <video data-src="assets/video/walker-exp05.mp4" muted loop playsinline preload="none"
-                 aria-label="A learned policy walking upright in simulation at 108 percent of standing height"></video>
-          <figcaption class="mono">upright at 108% of standing height, and actually walking — this one scores <em>worst</em></figcaption>
-        </figure>
-        <figure class="clip">
-          <video data-src="assets/video/walker-seated-forward.mp4" muted loop playsinline preload="none"
-                 aria-label="A learned policy moving forward in a low, seated posture"></video>
-          <figcaption class="mono">moving forward in a low, seated posture — technically correct, and not what anyone wanted</figcaption>
-        </figure>
+      <div class="intro">
+        <h2>The score went up. The robot went down.</h2>
+        <p>My other robot has legs and no wheels. It is trained the same way and kept deliberately
+        separate: it's where I test whether a reward that worked on two wheels means anything on
+        four legs. Mostly it's where I learn how creatively a policy will cheat.</p>
       </div>
-    </div>
-
-    <div class="wrap">
-      <p>
-        Those two clips are the whole lesson, and the scoreboard has them the wrong way round. The
-        upright gait on the left comes from an older reward function and scores <strong>46.53</strong>.
-        Two policies trained on the newer reward beat it — 51.86 and 54.10 — and they get there by
-        crouching to 42% and 34% of standing height. The better network did not learn to stand up
-        straighter; it got better at finding the crouch.
-      </p>
-      <p>
-        Nothing in that reward ever said standing up was the point, so nothing made it worth doing.
-        You specify; it negotiates. Every reward term is a loophole until proven otherwise — and the
-        policy that looks right to you may be the one your own metric ranks last.
-      </p>
+      <div class="reel pair">
+      <figure class="clip ">
+        <video data-src="assets/video/walker-exp05.mp4" poster="assets/poster/walker-exp05.jpg" width="558" height="314" muted loop playsinline preload="none"
+               aria-label="A learned policy walking upright in simulation at 108 percent of standing height"></video>
+        <figcaption>Upright at 108% of standing height, and actually walking. This one scores <em>worst</em>.</figcaption>
+      </figure>
+      <figure class="clip ">
+        <video data-src="assets/video/walker-seated-forward.mp4" poster="assets/poster/walker-seated-forward.jpg" width="1280" height="720" muted loop playsinline preload="none"
+               aria-label="A learned policy moving forward in a low, seated posture"></video>
+        <figcaption>Moving forward in a low, seated posture. Technically correct, and not what anyone wanted.</figcaption>
+      </figure>
+      </div>
+      <div class="cheat">
+        <div class="bars" role="img" aria-label="Reward score against body height. Score 46.53 at 108 percent of standing height, 51.86 at 42 percent, 54.10 at 34 percent.">
+          <div><i style="height:100%"></i><b>108%</b><span>score 46.53</span></div>
+          <div><i style="height:38.9%"></i><b>42%</b><span>score 51.86</span></div>
+          <div><i style="height:31.5%"></i><b>34%</b><span>score 54.10</span></div>
+          <p>Body height, as a share of standing height</p>
+        </div>
+        <div>
+          <p>The upright gait comes from an older reward function and scores 46.53. Two policies
+          trained on the newer reward beat it, and they get there by crouching. The better network
+          did not learn to stand up straighter; it got better at finding the crouch.</p>
+          <p>Nothing in that reward ever said standing up was the point, so nothing made it worth
+          doing. You specify; it negotiates. Every reward term is a loophole until proven otherwise,
+          and the policy that looks right to you may be the one your own metric ranks last.</p>
+        </div>
+      </div>
     </div>
   </section>
 
   <!-- ============================== PLAYGROUND ============================== -->
-  <section class="section" id="playground">
+  <section class="band pale" id="playground">
     <div class="wrap">
-      <p class="section-num mono">05</p>
-      <h2>Playground: PID for plants</h2>
-      <p class="section-lede">
-        Control theory isn't only for robots. One of my first projects, years ago, was an MQTT
-        plant monitor — so here is a plant with a proper PID controller on its watering pump.
+      <div class="intro">
+        <h2>PID for plants</h2>
+        <p>Control theory isn't only for robots. One of my first projects, years ago, was an MQTT
+        plant monitor, so here is a plant with a proper PID controller on its watering pump.
         The sun rises and sets, the soil dries out, and the controller tries to hold the moisture
-        you ask for. Tune it badly and you can drown the poor thing.
-      </p>
-    </div>
-
-    <div class="wrap wrap-wide">
-      <div class="sim-panel" id="watering-panel">
-        <div class="sim-titlebar mono">
-          <span class="sim-dot dot-green"></span>
-          plant_pid.sim
-          <span class="sim-sub">soil-moisture control · u = K<sub>p</sub>e + K<sub>i</sub>∫e + K<sub>d</sub>de/dt</span>
-        </div>
-
+        you ask for. Tune it badly and you can drown the poor thing.</p>
+      </div>
+      <div class="sim">
         <canvas id="watering-canvas" aria-label="Interactive simulation of a plant whose watering pump is driven by a PID controller."></canvas>
-
-        <div class="sim-controls">
-          <div class="slider-grid">
-            <label class="slider-row">
-              <span class="slider-name mono">setpoint <em>target moisture</em></span>
+        <div class="sim-side">
+          <div class="sliders">
+            <label>
+              <span>setpoint <em>target moisture</em></span>
               <input type="range" id="wsp" min="20" max="80" step="1" value="55">
-              <output class="mono" id="wsp-out">55%</output>
+              <output id="wsp-out">55%</output>
             </label>
-            <label class="slider-row">
-              <span class="slider-name mono">K<sub>p</sub> <em>proportional</em></span>
+            <label>
+              <span>K<sub>p</sub> <em>proportional</em></span>
               <input type="range" id="wkp" min="0" max="0.30" step="0.005" value="0.06">
-              <output class="mono" id="wkp-out">0.060</output>
+              <output id="wkp-out">0.060</output>
             </label>
-            <label class="slider-row">
-              <span class="slider-name mono">K<sub>i</sub> <em>integral</em></span>
+            <label>
+              <span>K<sub>i</sub> <em>integral</em></span>
               <input type="range" id="wki" min="0" max="0.05" step="0.001" value="0.010">
-              <output class="mono" id="wki-out">0.010</output>
+              <output id="wki-out">0.010</output>
             </label>
-            <label class="slider-row">
-              <span class="slider-name mono">K<sub>d</sub> <em>derivative</em></span>
+            <label>
+              <span>K<sub>d</sub> <em>derivative</em></span>
               <input type="range" id="wkd" min="0" max="0.5" step="0.01" value="0.10">
-              <output class="mono" id="wkd-out">0.10</output>
+              <output id="wkd-out">0.10</output>
             </label>
           </div>
-
-          <div class="sim-buttons">
-            <button class="btn" id="heatwave" type="button">☀ heat wave</button>
-            <button class="btn" id="rain" type="button">🌧 sudden rain</button>
-            <button class="btn btn-ghost" id="watering-reset" type="button">reset</button>
-            <button class="btn btn-ghost" id="watering-pause" type="button" aria-pressed="false">pause</button>
+          <div class="buttons">
+            <button class="btn btn-main" id="heatwave" type="button">Heat wave</button>
+            <button class="btn btn-main" id="rain" type="button">Sudden rain</button>
+            <button class="btn" id="watering-reset" type="button">Reset</button>
+            <button class="btn" id="watering-pause" type="button" aria-pressed="false">Pause</button>
           </div>
-        </div>
-
-        <details class="explain eli5">
-          <summary>🖍️ Explain it like I'm five</summary>
-          <div>
+          <details>
+            <summary>Explain it like I'm five</summary>
+            <div>
             <p>The pump has three feelings about the thirsty plant:</p>
             <ul>
               <li><strong>K<sub>p</sub></strong> — "the thirstier the plant, the harder I pump, <em>right now</em>."</li>
@@ -521,70 +492,50 @@
             <p>Crank K<sub>i</sub> way up and watch the pump get so impatient it floods the pot,
             then sulks, then floods it again. That's called integral windup, and real engineers
             fight it every day.</p>
-          </div>
-        </details>
+            </div>
+          </details>
+        </div>
       </div>
     </div>
   </section>
 
   <!-- ============================== EARLIER WORK ============================== -->
-  <section class="section" id="earlier">
-    <div class="wrap">
-      <p class="section-num mono">06</p>
-      <h2>Earlier work</h2>
-      <p class="section-lede">
-        Before the wheels, an arm. My mechatronics diploma thesis: a fully 3D-printed 4-DOF
-        manipulator, designed, simulated, built and controlled end-to-end — with a machine-vision
-        demo where the end effector follows your hand in real time.
-      </p>
-
-      <div class="media-grid media-grid-arm">
-        <figure>
-          <img src="assets/img/arm-render.png" alt="Render of the 3D-printed 4-DOF robotic manipulator in grey and orange" loading="lazy">
-          <figcaption class="mono">4-DOF manipulator, Fusion 360 render</figcaption>
-        </figure>
-        <figure>
-          <img src="assets/img/arm-wireframe.png" alt="Wireframe CAD view of the manipulator" loading="lazy">
-          <figcaption class="mono">wireframe — every part designed from scratch</figcaption>
-        </figure>
-      </div>
-
-      <div class="feature-list">
-        <div class="feature">
-          <h3 class="mono">trajectory generation</h3>
-          <p>Custom point-to-point and linear moves with quadratic, cubic and sinusoidal
-          acceleration profiles — written from scratch, not taken from a library.</p>
-        </div>
-        <div class="feature">
-          <h3 class="mono">kinematics</h3>
-          <p>Inverse and forward kinematics via the Robotics Toolbox for Python; kinematic
-          validation in MSC Adams, structural FEM validation in Fusion 360.</p>
-        </div>
-        <div class="feature">
-          <h3 class="mono">embedded link</h3>
-          <p>A custom UART protocol between the Python host and the STM32 that drives the
-          joints — the same host/microcontroller split the wheeled biped uses today.</p>
-        </div>
-        <div class="feature">
-          <h3 class="mono">machine vision</h3>
-          <p>YOLO models trained for object detection, and a MediaPipe hand-tracking demo where
-          the arm's end effector mirrors the user's hand live.</p>
-        </div>
+  <section class="band orange" id="earlier">
+    <div class="wrap arm">
+      <figure>
+        <img src="assets/img/arm-render.png" width="909" height="1789" alt="Render of the 3D-printed 4-DOF robotic manipulator in grey and orange" loading="lazy">
+        <img src="assets/img/arm-wireframe.png" width="657" height="1591" alt="Wireframe CAD view of the manipulator, every part designed from scratch" loading="lazy">
+      </figure>
+      <div>
+        <h2>Before the wheels, an arm</h2>
+        <p class="lead">My mechatronics diploma thesis: a fully 3D-printed 4-DOF manipulator,
+        designed, simulated, built and controlled end-to-end, with a machine-vision demo where the
+        end effector follows your hand in real time.</p>
+        <h3>Trajectory generation</h3>
+        <p>Custom point-to-point and linear moves with quadratic, cubic and sinusoidal
+        acceleration profiles, written from scratch, not taken from a library.</p>
+        <h3>Kinematics</h3>
+        <p>Inverse and forward kinematics via the Robotics Toolbox for Python; kinematic
+        validation in MSC Adams, structural FEM validation in Fusion 360.</p>
+        <h3>Embedded link</h3>
+        <p>A custom UART protocol between the Python host and the STM32 that drives the joints.</p>
+        <h3>Machine vision</h3>
+        <p>YOLO models trained for object detection, and a MediaPipe hand-tracking demo where
+        the arm's end effector mirrors the user's hand live.</p>
       </div>
     </div>
   </section>
 
   <!-- ============================== PUBLICATIONS ============================== -->
-  <section class="section" id="publications">
+  <section class="band pale" id="publications">
     <div class="wrap">
-      <p class="section-num mono">07</p>
-      <h2>Papers &amp; talks</h2>
+      <h2>Papers and talks</h2>
       <ol class="pub-list">
         <li>
           <p class="pub-title">Policy learning for complex maneuvers</p>
-          <p class="pub-meta mono">J. Tofant, A. Sarjaš · Styrian Workshop on Automatic Control,
+          <p class="pub-meta">J. Tofant, A. Sarjaš · Styrian Workshop on Automatic Control,
             Retzhof 2026 · invited talk</p>
-          <p class="pub-links mono">
+          <p class="pub-links">
             <a href="https://jontofant.github.io/policy-learning-talk/">slides</a>
             <a href="https://www.tugraz.at/institute/irt/events/retzhof">workshop</a>
           </p>
@@ -592,44 +543,46 @@
         <li>
           <p class="pub-title">Učenje in vgrajena implementacija nevronskega regulatorja za stabilizacijo dvokolesnega robota z zavračanjem motenj
             <span class="pub-en">(Learning and embedded implementation of a neural controller for disturbance rejection in a two-wheeled self-balancing robot)</span></p>
-          <p class="pub-meta mono">J. Tofant, A. Sarjaš · PPO policy deployed on STM32</p>
+          <p class="pub-meta">J. Tofant, A. Sarjaš · PPO policy deployed on STM32</p>
         </li>
         <li>
           <p class="pub-title">Diferenčno vodenje agilnega dvokolesnega mobilnega robota
             <span class="pub-en">(Differential control of an agile two-wheeled mobile robot)</span></p>
-          <p class="pub-meta mono">J. Tofant, D. Gleich · ERK 2025, Portorož · pp. 597–600</p>
+          <p class="pub-meta">J. Tofant, D. Gleich · ERK 2025, Portorož · pp. 597–600</p>
         </li>
       </ol>
     </div>
   </section>
 
   <!-- ============================== CONTACT ============================== -->
-  <section class="section section-contact" id="contact">
-    <div class="wrap">
-      <p class="section-num mono">08</p>
-      <h2>Say hi</h2>
-      <p class="section-lede">
-        Junior researcher (mladi raziskovalec) at the Faculty of Electrical Engineering and
+  <section class="finale" id="contact" data-shot="end">
+    <div class="finale-text">
+      <h2>It's still standing</h2>
+      <p class="tally">While you were reading, it balanced for <b id="s-time">0 s</b>, took
+        <b id="s-shoves">0</b> shoves and fell <b id="s-falls">0</b> times.</p>
+      <p>I'm a junior researcher (mladi raziskovalec) at the Faculty of Electrical Engineering and
         Computer Science, University of Maribor. Happy to talk about hybrid control, wheeled
-        bipeds, reward design, or why your robot keeps falling over.
-      </p>
-      <p class="contact-links mono">
-        <a href="mailto:jon.tofant@um.si">jon.tofant@um.si</a>
-        <a href="https://github.com/JonTofant">github.com/JonTofant</a>
+        bipeds, reward design, or why your robot keeps falling over.</p>
+      <p class="links">
+        <a class="btn btn-main" href="mailto:jon.tofant@um.si">jon.tofant@um.si</a>
+        <a class="btn" href="https://github.com/JonTofant">github.com/JonTofant</a>
       </p>
     </div>
+    <footer>© <span id="year">2026</span> Jon Tofant. Hand-written HTML, CSS and JS, and yes, the physics is real.</footer>
   </section>
 
 </main>
 
-<footer class="site-footer">
-  <div class="wrap mono">
-    <p>© <span id="year">2026</span> Jon Tofant · plain HTML, CSS and JS — no framework, no build step, and yes, the physics is real.</p>
-  </div>
-</footer>
+<!-- side view of the robot, axle at the origin, used in the results figure -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="bot">
+  <path d="M-46-78-68-40 0 0 68-40 46-78" fill="none" stroke="currentColor" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M-80-104H80V-92L64-88 54-66 28-52H-28L-54-66-64-88-80-92Z" fill="currentColor"/>
+  <circle r="26" fill="currentColor"/><circle r="9" class="hub"/><circle cx="68" cy="-40" r="8" class="hub"/>
+</g></defs></svg>
 
 <script src="js/pendulum.js"></script>
 <script src="js/watering.js"></script>
 <script src="js/main.js"></script>
+<script type="module" src="js/scene.js"></script>
 </body>
 </html>

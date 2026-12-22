@@ -115,7 +115,7 @@
   var pauseBtn = document.getElementById("watering-pause");
   pauseBtn.addEventListener("click", function () {
     paused = !paused;
-    pauseBtn.textContent = paused ? "run" : "pause";
+    pauseBtn.textContent = paused ? "Run" : "Pause";
     pauseBtn.setAttribute("aria-pressed", String(paused));
   });
 
@@ -143,7 +143,7 @@
   var C = {
     text: "#5d6672",
     bright: "#1b1f24",
-    accent: "#c07600",      /* readable orange on the light scene */
+    accent: "#a85a00",      /* readable orange on the light scene */
     green: "#1a7f4b",
     blue: "#1f6fb2",
     red: "#c0392b",
@@ -159,11 +159,11 @@
   }
 
   function statusText() {
-    if (M < 18) return ["wilting :(", C.red];
+    if (M < 18) return ["wilting", C.red];
     if (M < 35) return ["thirsty", C.accent];
     if (M <= 75) return ["happy", C.green];
     if (M <= 88) return ["soggy", C.accent];
-    return ["drowning!", C.red];
+    return ["drowning", C.red];
   }
 
   function draw() {
@@ -292,7 +292,7 @@
     ctx.fillRect(pumpX, pumpY, pumpW, pumpH);
     ctx.strokeRect(pumpX, pumpY, pumpW, pumpH);
     ctx.fillStyle = C.text;
-    ctx.font = "10px ui-monospace, Consolas, monospace";
+    ctx.font = "13px Archivo, system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("PUMP", pumpX + pumpW / 2, pumpY + pumpH - 8);
     /* duty gauge on the pump */
@@ -330,7 +330,7 @@
     }
 
     /* ---------------- readouts ---------------- */
-    ctx.font = "11px ui-monospace, Consolas, monospace";
+    ctx.font = "13px Archivo, system-ui, sans-serif";
     ctx.textAlign = "right";
     ctx.fillStyle = C.text;
     ctx.fillText("moisture " + M.toFixed(1) + "%", W - 14, 22);
@@ -400,7 +400,7 @@
     }
     ctx.stroke();
 
-    ctx.font = "10px ui-monospace, Consolas, monospace";
+    ctx.font = "13px Archivo, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillStyle = C.green;
     ctx.fillText("moisture", 14, top + 15);

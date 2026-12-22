@@ -1,4 +1,4 @@
-/* small site plumbing: mobile nav + footer year */
+/* small site plumbing: header, mobile nav, footer year, lazy clips */
 (function () {
   "use strict";
 
@@ -19,6 +19,26 @@
 
   var year = document.getElementById("year");
   if (year) year.textContent = String(new Date().getFullYear());
+
+  /* The header stays out of the opening shot, then follows along and
+     marks the section being read. */
+  var header = document.querySelector(".site-header");
+  var marks = [].slice.call(document.querySelectorAll(".nav-links a")).map(function (a) {
+    return { a: a, el: document.querySelector(a.getAttribute("href")) };
+  });
+  function onScroll() {
+    header.classList.toggle("is-shown", window.scrollY > window.innerHeight * 0.4);
+    var current = null;
+    marks.forEach(function (m) {
+      if (m.el.getBoundingClientRect().top < window.innerHeight * 0.4) current = m;
+    });
+    marks.forEach(function (m) {
+      if (m === current) m.a.setAttribute("aria-current", "true");
+      else m.a.removeAttribute("aria-current");
+    });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
 
   /* ---------------------------------------------------------------
      Lazy clips.
